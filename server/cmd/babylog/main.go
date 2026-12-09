@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -12,10 +14,45 @@ import (
 	"time"
 
 	"babylog/internal/api"
+	"babylog/internal/store"
 	"babylog/internal/web"
 )
 
+func dbPath() string {
+	if p := os.Getenv("BABYLOG_DB"); p != "" {
+		return p
+	}
+	return "./data/babylog.db"
+}
+
 func main() {
+	if len(os.Args) > 1 {
+		if os.Args[1] != "backup" || len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: babylog [backup <file>]")
+			os.Exit(2)
+		}
+		if err := backup(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "backup:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	serve()
+}
+
+func backup(dest string) error {
+	if _, err := os.Stat(dbPath()); err != nil {
+		return err // don't create an empty DB just to back it up
+	}
+	st, err := store.Open(dbPath())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	return st.Backup(context.Background(), dest)
+}
+
+func serve() {
 	addr := os.Getenv("BABYLOG_ADDR")
 	if addr == "" {
 		addr = ":8080"
@@ -25,10 +62,24 @@ func main() {
 		slog.Error("embed", "err", err)
 		os.Exit(1)
 	}
-	srv := &http.Server{Addr: addr, Handler: api.NewHandler(spa), ReadHeaderTimeout: 10 * time.Second}
+	st, err := store.Open(dbPath())
+	if err != nil {
+		slog.Error("db", "err", err)
+		os.Exit(1)
+	}
+	defer st.Close()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           api.NewHandler(spa, st, api.Options{SetupToken: os.Getenv("BABYLOG_SETUP_TOKEN")}),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       time.Minute,
+		IdleTimeout:       2 * time.Minute,
+		// Cancels SSE streams on shutdown so Shutdown doesn't wait for them.
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

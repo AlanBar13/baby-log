@@ -3,6 +3,15 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+    # El puerto va sin TLS. Para produccion pon un reverse proxy con HTTPS delante (Fase 6).
     ports:
       - "8080:8080"
+    volumes:
+      - babylog-data:/data
+    # environment:
+    #   # Si se define, crear un hogar nuevo requiere este token (header X-Setup-Token).
+    #   BABYLOG_SETUP_TOKEN: "cambia-esto"
     restart: unless-stopped
+
+volumes:
+  babylog-data:
