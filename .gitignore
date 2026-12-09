@@ -1,0 +1,10 @@
+node_modules/
+web/build/
+web/.svelte-kit/
+server/internal/web/dist/*
+!server/internal/web/dist/.gitkeep
+/bin/
+*.db
+*.db-*
+test-results/
+playwright-report/
