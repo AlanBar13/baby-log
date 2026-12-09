@@ -23,13 +23,18 @@ export default defineConfig({
             { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
           ]
         },
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // sqlite wasm is ~900 KB
         kit: { adapterFallback: 'index.html', spa: true },
         generateSW: {
           globStrict: false, // SPA: no prerendered/ dir
-          navigateFallback: '/index.html'
+          navigateFallback: '/index.html',
+          // sqlite wasm (~900 KB) must be precached for offline use
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,wasm}']
         }
       }
     )
   ],
+  optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
+  worker: { format: 'es' },
   test: { include: ['src/**/*.test.ts'] }
 });

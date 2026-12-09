@@ -1,21 +1,31 @@
 <script lang="ts">
   import { t } from '../lib/i18n/es-MX';
+  import { daysUntil } from '../lib/pregnancy/format';
+  import { live, ticker } from '../lib/ui/live.svelte';
+  import ContractionButton from '../lib/ui/ContractionButton.svelte';
 
-  let online = $state(navigator.onLine);
+  const session = live((r) => r.getSession(), null);
+  const clock = ticker();
+
+  const heading = $derived.by(() => {
+    const due = session.value?.baby.due_date;
+    if (!due) return t('home.no_due');
+    const n = daysUntil(due, clock.now);
+    if (n > 1) return t('home.days_left', { n });
+    if (n === 1) return t('home.day_left');
+    return n === 0 ? t('home.due_today') : t('home.due_passed', { n: -n });
+  });
 </script>
 
-<svelte:window ononline={() => (online = true)} onoffline={() => (online = false)} />
-
-<main>
-  <h1>{t('app.title')}</h1>
-  <p>{t('home.offline_info')}</p>
-  <p class="status" class:off={!online} role="status">{online ? t('conn.online') : t('conn.offline')}</p>
-  <p class="disclaimer">{t('disclaimer')}</p>
-</main>
+<h1>{heading}</h1>
+<ContractionButton />
+<ul class="links">
+  <li><a href="/contracciones">{t('nav.contractions')}</a></li>
+  <li><a href="/movimientos">{t('nav.movements')}</a></li>
+  <li><a href="/citas">{t('nav.appointments')}</a></li>
+</ul>
 
 <style>
-  main { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem; }
-  .status { color: var(--ok); }
-  .status.off { color: var(--warn); }
-  .disclaimer { color: var(--muted); font-size: 0.9rem; }
+  .links { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
+  .links a { display: flex; align-items: center; padding: 0 1rem; background: var(--surface); color: var(--text); border-radius: 0.75rem; text-decoration: none; }
 </style>

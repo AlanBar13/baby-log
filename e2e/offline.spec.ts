@@ -3,6 +3,8 @@ import { test, expect } from '@playwright/test';
 test('PWA installs and works offline', async ({ page, context, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   const external: string[] = [];
+  const wasm: string[] = [];
+  page.on('response', (r) => { if (r.url().endsWith('.wasm')) wasm.push(r.url()); });
   page.on('request', (r) => {
     const u = new URL(r.url());
     if (/^https?:$/.test(u.protocol) && u.origin !== origin) external.push(r.url());
@@ -23,6 +25,8 @@ test('PWA installs and works offline', async ({ page, context, baseURL }) => {
   const sizes = (manifest.icons as { sizes: string }[]).map((i) => i.sizes);
   expect(sizes).toEqual(expect.arrayContaining(['192x192', '512x512']));
 
+  await expect.poll(() => wasm.length).toBeGreaterThan(0);
+  expect(wasm.every((u) => new URL(u).origin === origin)).toBe(true);
   expect(external, 'requests to non-local hosts').toEqual([]);
 
   await context.setOffline(true);
@@ -30,5 +34,5 @@ test('PWA installs and works offline', async ({ page, context, baseURL }) => {
   await expect(page.getByText('No sustituye la opinión de tu pediatra')).toBeVisible();
   await page.goto('/cualquier/ruta');
   await expect(page.locator("html")).toHaveAttribute("lang", "es-MX");
-  await expect(page.getByRole("heading", { name: "404" })).toBeVisible(); // SW served the SPA shell; router renders its own 404
+  await expect(page.getByText("No sustituye la opinión de tu pediatra")).toBeVisible(); // SW served the SPA shell (onboarding gate precedes router 404)
 });
