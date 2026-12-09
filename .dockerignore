@@ -1,0 +1,8 @@
+**/node_modules
+web/build
+web/.svelte-kit
+bin
+.git
+.claude
+**/test-results
+**/playwright-report

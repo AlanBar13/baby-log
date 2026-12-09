@@ -1,0 +1,6 @@
+{
+  "name": "baby-log",
+  "private": true,
+  "packageManager": "pnpm@10.27.0",
+  "engines": { "node": ">=24" }
+}
