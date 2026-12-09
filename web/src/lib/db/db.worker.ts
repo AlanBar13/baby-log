@@ -13,13 +13,22 @@ export type Res =
 
 async function open(): Promise<{ db: Database; persistent: boolean }> {
   const sqlite3 = await sqlite3InitModule();
-  try {
-    const pool = await sqlite3.installOpfsSAHPoolVfs({});
-    return { db: new pool.OpfsSAHPoolDb('/babylog.sqlite3'), persistent: true };
-  } catch (e) {
-    // No OPFS / sahpool (or locked by another tab): in-memory, UI warns via persistent=false.
-    console.warn('OPFS sahpool unavailable, using in-memory DB', e);
-    return { db: new sqlite3.oo1.DB(':memory:', 'c'), persistent: false };
+  // On reload the previous page's worker may still hold the sync access handles for a moment:
+  // retry instead of falling back. preserveOnInitFailure: a failed attempt must never delete the pool.
+  const hasOpfs = typeof FileSystemFileHandle !== 'undefined' && 'createSyncAccessHandle' in FileSystemFileHandle.prototype;
+  // forceReinitIfPreviouslyFailed exists at runtime (3.55) but is missing from the .d.ts.
+  const opts = { preserveOnInitFailure: true, forceReinitIfPreviouslyFailed: true };
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const pool = await sqlite3.installOpfsSAHPoolVfs(opts);
+      return { db: new pool.OpfsSAHPoolDb('/babylog.sqlite3'), persistent: true };
+    } catch (e) {
+      // ponytail: fixed 250 ms × 20 (~5 s); enough for a reload, a truly open second tab still falls back.
+      if (hasOpfs && attempt < 20) { await new Promise((r) => setTimeout(r, 250)); continue; }
+      // No OPFS / sahpool (or locked by another tab): in-memory, UI warns via persistent=false.
+      console.warn('OPFS sahpool unavailable, using in-memory DB', e);
+      return { db: new sqlite3.oo1.DB(':memory:', 'c'), persistent: false };
+    }
   }
 }
 

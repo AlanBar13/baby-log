@@ -1,5 +1,15 @@
 # Changelog
 
+## Fase 2 — Servidor, sincronización, emparejamiento y respaldo
+
+- Servidor: SQLite (WAL) con migraciones `goose` y queries `sqlc`; push/pull con LWW por HLC y stream SSE; contrato en PLAN.md §5.1.
+- Emparejamiento: crear hogar, código de invitación de un solo uso (10 min) con QR, canjear en `/unirme`, lista de dispositivos y desconexión.
+- Rate limiting, rechazo de relojes adelantados (>24 h) y recuperación tras restaurar un respaldo del servidor (`cursor_ahead`).
+- Cliente: motor de sync (outbox → push → pull → stream) que se dispara al abrir, al reconectar, con avisos del servidor, cada 30 s y tras escribir.
+- Exportar e importar respaldo desde Ajustes; `babylog backup <archivo>` en el servidor; BD en volumen `/data` en Docker.
+- La base local reintenta abrirse al recargar en vez de caer a memoria (y ya no se borra si falla).
+- Pruebas: property test de convergencia (Go y TS) y e2e con dos navegadores emparejados.
+
 ## Fase 1 — Núcleo local + modo embarazo
 
 - Base de datos local: SQLite WASM en un Web Worker con OPFS (`opfs-sahpool`); si no hay OPFS abre en memoria y avisa que no se guardará nada.

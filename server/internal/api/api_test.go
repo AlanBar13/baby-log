@@ -15,7 +15,7 @@ var spa = fstest.MapFS{
 
 func get(fsys fstest.MapFS, path string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	NewHandler(fsys).ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+	NewHandler(fsys, nil, Options{}).ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 	return w
 }
 

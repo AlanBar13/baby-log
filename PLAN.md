@@ -158,6 +158,57 @@ No hace falta merge por campo: el dominio casi siempre agrega filas y las edicio
 
 ---
 
+### 5.1 Contrato de la API v1 (Fase 2)
+
+Todas las respuestas son JSON. Errores: `{ "error": "<código>" }` con el status HTTP adecuado. Autenticación: `Authorization: Bearer <device_token>`; token inválido o revocado → `401 {"error":"unauthorized"}`.
+
+**Fila en el cable (`WireRow`)** — igual para push, pull y export:
+```json
+{ "table": "events", "id": "<uuid>", "hlc": "<hlc>", "device_id": "<uuid>", "deleted": false,
+  "cols": { "baby_id": "...", "member_id": "...", "type": "contraction", "started_at": 1, "ended_at": null, "data": {}, "note": null },
+  "server_seq": 12 }
+```
+- `cols` = todas las columnas de la tabla **excepto** las de sync (`id`, `household_id`, `hlc`, `device_id`, `deleted`, `server_seq`), con los mismos nombres y tipos que en el cliente (JSON anidado como objeto, no string).
+- `household_id` **no viaja**: el servidor usa el del token. Para la tabla `households`, `id` debe ser igual al household del token.
+- `server_seq` solo aparece en pull y export.
+- Tablas permitidas: `households`, `members`, `babies`, `events`, `appointments` (se amplía por fase).
+
+**Almacenamiento en el servidor:** una tabla genérica `rows(table_name, id, household_id, hlc, device_id, deleted, server_seq UNIQUE, cols JSON)` con PK `(table_name, id)`. El servidor solo interpreta las columnas de sync; `cols` es opaco salvo validaciones de tamaño (≤ 64 KB) y, para `events`, que `cols.type` sea string no vacío y `cols.data` un objeto. Así el esquema del servidor no cambia en cada fase. `server_seq` es un contador global monotónico asignado dentro de la transacción de escritura.
+
+**Endpoints**
+| Método y ruta | Auth | Body → Respuesta |
+|---|---|---|
+| `POST /api/pair/household` | `X-Setup-Token` si `BABYLOG_SETUP_TOKEN` está definido | `{household_id, device_id, device_name}` → `201 {token}`. `409` si el household o el device ya existen. |
+| `POST /api/pair/invite` | sí | — → `201 {code, expires_at}`. Código de 8 caracteres Crockford base32 (sin I, L, O, U), un solo uso, expira en 10 min; se guarda solo su hash. |
+| `POST /api/pair/redeem` | no | `{code, device_id, device_name}` → `201 {token, household_id}`. Código inválido, usado o expirado → `400 {"error":"invalid_code"}`. |
+| `GET /api/pair/devices` | sí | → `{devices: [{device_id, name, created_at, last_seen_at, revoked, current}]}` |
+| `POST /api/pair/devices/{id}/revoke` | sí | → `204`. Puede revocarse a sí mismo. |
+| `POST /api/sync/push` | sí | `{changes: WireRow[]}` (≤ 500, body ≤ 2 MB) → `{accepted: number, rejected: [{table, id, reason}]}` |
+| `GET /api/sync/pull?since=<seq>&limit=<n>` | sí | → `{rows: WireRow[], next: <seq>, hasMore: bool}`. `limit` default 500, máx 1000. |
+| `GET /api/sync/stream` | sí | `text/event-stream`. Emite `data: {"seq":N}` cuando cambia el household; comentario `: ping` cada 25 s. El cliente lo consume con `fetch` (no `EventSource`, para poder mandar el header). |
+
+**Reglas de push**
+- Por fila: si no existe, o `incoming.hlc > stored.hlc` (comparación de string) → upsert con nuevo `server_seq`. Si es igual o menor → no cambia nada pero cuenta como `accepted` (idempotencia).
+- `rejected` solo para filas inválidas: tabla desconocida, id de otro household, HLC mal formado, `cols` inválido o demasiado grande, o **HLC con más de 24 h en el futuro** respecto al reloj del servidor (`reason: "clock_skew"`). El cliente deja esas filas en el outbox y la UI avisa que revise la hora del dispositivo.
+- `device_id` de la fila puede ser de otro dispositivo (reenvío de cambios importados); no se exige que coincida con el del token.
+
+- El sufijo de `device_id` del HLC debe coincidir con `device_id` de la fila (si no → `bad_hlc`).
+
+**Cursor adelantado (restauración de backup):** si en pull `since` es mayor que el `server_seq` máximo actual del servidor → `409 {"error":"cursor_ahead"}`. El cliente entonces vuelve a meter **todas** sus filas locales al outbox, pone `last_seq = 0`, hace push y luego pull completo. LWW hace que esto sea idempotente.
+
+**Stream:** al conectar, el servidor envía de inmediato el `server_seq` máximo actual del household. Si el device se revoca, el stream se cierra.
+
+**Rate limiting:** `pair/household`, `pair/redeem` e `invite`: 10 peticiones por minuto por IP (token bucket en memoria; IPv6 agrupado por /64) → `429`. Máximo 5 invitaciones vivas por household (`429 {"error":"too_many_invites"}`).
+
+**Cliente**
+- Aplicar una fila remota: si no existe localmente, o `remote.hlc > local.hlc` → upsert de la fila completa; luego `hlcReceive` con el HLC remoto. Nunca borra el outbox de una fila cuyo HLC local sea mayor.
+- Después de un push aceptado, se borra del outbox solo la entrada cuya fila conserva el mismo HLC que se envió (si se editó mientras tanto, se queda).
+- Cursor `last_seq` en `meta`. Token en `meta` (local, nunca se exporta).
+
+**Export/import (JSON versionado):** `{ "format": "babylog-export", "version": 1, "exported_at": <ms>, "household_id": "...", "rows": WireRow[] }` con todas las filas, tombstones incluidos. Importar aplica cada fila con la misma regla LWW y agrega al outbox las que ganaron.
+
+**Respaldo del servidor:** `babylog backup <archivo>` ejecuta `VACUUM INTO`. La BD vive en `BABYLOG_DB` (default `./data/babylog.db`; en Docker `/data/babylog.db` con volumen).
+
 ## 6. Identidad y emparejamiento ("básico, sin auth tradicional")
 
 No hay usuarios con contraseña. El modelo es **hogar + dispositivos emparejados**:

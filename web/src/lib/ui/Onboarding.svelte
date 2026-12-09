@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../i18n/es-MX';
   import { getRepo } from '../repo';
+  import { goto } from '$app/navigation';
 
   let { done }: { done: () => void } = $props();
 
@@ -13,6 +14,22 @@
   let due = $state('');
   let sex = $state<'F' | 'M' | null>(null);
   let busy = $state(false);
+
+  let restoreError = $state(false);
+
+  async function restore(e: Event) {
+    const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    if (!file) return;
+    restoreError = false;
+    try {
+      const repo = await getRepo();
+      await repo.importFile(JSON.parse(await file.text()));
+      if (await repo.getPendingJoin()) await goto('/unirme');
+      else done();
+    } catch {
+      restoreError = true;
+    }
+  }
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -58,6 +75,11 @@
     <p class="disclaimer">{t('disclaimer')}</p>
     <button class="primary" disabled={busy}>{t('onb.submit')}</button>
   </form>
+  <div class="secondary">
+    <a class="btn" href="/unirme">{t('onb.join')}</a>
+    <label class="btn">{t('onb.restore')}<input type="file" accept=".json,application/json" hidden onchange={restore} /></label>
+    {#if restoreError}<p role="alert">{t('onb.restore_error')}</p>{/if}
+  </div>
 </main>
 
 <style>
@@ -72,5 +94,8 @@
   .sw { width: var(--tap); height: var(--tap); border-radius: 50%; border: 3px solid transparent; }
   .sw.sel { border-color: var(--text); }
   .primary { background: var(--accent); color: #111; border: 0; border-radius: 0.75rem; font-size: 1.2rem; font-weight: 600; }
+  .secondary { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1.5rem; }
+  .btn { display: flex; align-items: center; justify-content: center; min-height: var(--tap); border: 1px solid var(--muted);
+    border-radius: 0.75rem; color: var(--text); text-decoration: none; cursor: pointer; }
   .disclaimer { color: var(--muted); }
 </style>

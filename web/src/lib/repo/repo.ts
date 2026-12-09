@@ -1,8 +1,9 @@
 import {
-  Appointment, HLC_ZERO, TABLES, hlcNow, parseEventData, uuidv7,
+  Appointment, HLC_ZERO, TABLES, hlcNow, hlcReceive, parseEventData, uuidv7,
   type Baby, type Event, type EventData, type EventType, type Household, type HlcState, type Member, type TableName
 } from '@babylog/schema';
 import type { Db, Row, SqlValue, Stmt } from '../db/types';
+import { fromWire, toWire, type ExportFile, type WireRow } from '../sync/wire';
 
 type Fields = Record<string, unknown>;
 type BabyPatch = Partial<Omit<Baby, 'id' | 'household_id' | 'hlc' | 'device_id' | 'deleted' | 'server_seq'>>;
@@ -12,7 +13,8 @@ interface Session { household: Household; member: Member; baby: Baby }
 export interface Repo {
   readonly deviceId: string;
   readonly persistent: boolean;
-  subscribe(fn: (tables: TableName[]) => void): () => void;
+  /** `source` is 'remote' only for applyRemote notifications. */
+  subscribe(fn: (tables: TableName[], source: 'local' | 'remote') => void): () => void;
   getSession(): Promise<Session | null>;
   onboard(input: {
     householdName: string; memberName: string; role: Member['role']; color: string;
@@ -31,7 +33,26 @@ export interface Repo {
   updateAppointment(id: string, patch: Partial<Pick<Appointment, 'kind' | 'scheduled_at' | 'doctor' | 'location' | 'summary' | 'questions'>>): Promise<void>;
   deleteAppointment(id: string): Promise<void>;
   listAppointments(): Promise<Appointment[]>;
+
+  // --- sync ---
+  pendingChanges(limit: number): Promise<WireRow[]>;
+  ackPushed(sent: { table: string; id: string; hlc: string }[]): Promise<void>;
+  /** LWW apply of server rows (no outbox). Returns how many rows won. */
+  applyRemote(rows: WireRow[]): Promise<number>;
+  exportAll(): Promise<ExportFile>;
+  /** LWW import; winners go to the outbox. Without a household it becomes the pending join (restore flow). */
+  importFile(file: unknown): Promise<{ applied: number }>;
+  /** Puts every local row of the household (tombstones included) in the outbox. */
+  requeueAll(): Promise<number>;
+  getSyncState(): Promise<SyncState>;
+  setSyncState(patch: Partial<SyncState>): Promise<void>;
+  beginJoin(householdId: string): Promise<void>;
+  getPendingJoin(): Promise<string | null>;
+  listMembers(): Promise<Member[]>;
+  completeJoin(choice: { memberId: string } | { newMember: { display_name: string; role: Member['role']; color: string } }): Promise<void>;
 }
+
+export interface SyncState { token: string | null; lastSeq: number; householdId: string | null }
 
 const JSON_COLS = ['data', 'questions'];
 const ser = (v: unknown): SqlValue =>
@@ -45,7 +66,7 @@ function fromRow<T>(table: TableName, r: Row): T {
 
 export async function createRepo(db: Db, opts: { now?: () => number } = {}): Promise<Repo> {
   const now = opts.now ?? Date.now;
-  const listeners = new Set<(t: TableName[]) => void>();
+  const listeners = new Set<(t: TableName[], source: 'local' | 'remote') => void>();
 
   const getMeta = async (k: string) =>
     ((await db.query<{ value: string }>('SELECT value FROM meta WHERE key = ?', [k]))[0]?.value) ?? null;
@@ -62,6 +83,7 @@ export async function createRepo(db: Db, opts: { now?: () => number } = {}): Pro
   const id = deviceId;
   const hlcRaw = await getMeta('hlc');
   let hlc: HlcState = hlcRaw ? (JSON.parse(hlcRaw) as HlcState) : HLC_ZERO;
+  const delMeta = (k: string): Stmt => ({ sql: 'DELETE FROM meta WHERE key = ?', params: [k] });
   const sessRaw = await getMeta('session');
   let ids: { household_id: string; member_id: string; baby_id: string } | null = sessRaw ? JSON.parse(sessRaw) : null;
 
@@ -77,6 +99,29 @@ export async function createRepo(db: Db, opts: { now?: () => number } = {}): Pro
     if (!ids) throw new Error('no session: onboard first');
     return ids;
   };
+  let pendingJoin: string | null = await getMeta('pending_join');
+  /** Household of the session, or the one being joined/restored. */
+  const hid = () => {
+    const h = ids?.household_id ?? pendingJoin;
+    if (!h) throw new Error('no household: onboard or join first');
+    return h;
+  };
+
+  const notify = (tables: TableName[], source: 'local' | 'remote' = 'local') => {
+    for (const l of [...listeners]) {
+      try { l(tables, source); } catch (e) { console.error('repo listener failed', e); }
+    }
+  };
+  const upsertStmt = (table: TableName, full: Fields): Stmt => {
+    const cols = Object.keys(full);
+    return {
+      sql: `INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')}) ON CONFLICT(id) DO UPDATE SET ${cols
+        .filter((c) => c !== 'id')
+        .map((c) => `${c} = excluded.${c}`)
+        .join(',')}`,
+      params: cols.map((c) => ser(full[c]))
+    };
+  };
 
   /** Stamps, validates and writes rows + outbox + HLC state in one tx, then notifies. Call inside serial(). */
   async function write(items: { table: TableName; row: Fields }[], extra: Stmt[] = [], afterCommit?: () => void): Promise<Fields[]> {
@@ -86,31 +131,21 @@ export async function createRepo(db: Db, opts: { now?: () => number } = {}): Pro
       const n = hlcNow(st, now(), id);
       st = n.state;
       const full = TABLES[table].parse({ ...row, hlc: n.hlc, device_id: id, server_seq: null }) as Fields;
-      const cols = Object.keys(full);
-      stmts.push({
-        sql: `INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')}) ON CONFLICT(id) DO UPDATE SET ${cols
-          .filter((c) => c !== 'id')
-          .map((c) => `${c} = excluded.${c}`)
-          .join(',')}`,
-        params: cols.map((c) => ser(full[c]))
-      });
+      stmts.push(upsertStmt(table, full));
       stmts.push({ sql: 'INSERT OR IGNORE INTO outbox (table_name, row_id) VALUES (?, ?)', params: [table, full.id as string] });
       return full;
     });
     await db.tx([...stmts, ...extra, setMeta('hlc', JSON.stringify(st))]);
     hlc = st;
     afterCommit?.();
-    const tables = [...new Set(items.map((i) => i.table))];
-    for (const l of [...listeners]) {
-      try { l(tables); } catch (e) { console.error('repo listener failed', e); }
-    }
+    notify([...new Set(items.map((i) => i.table))]);
     return rows;
   }
 
   async function select<T>(table: TableName, where: string, params: SqlValue[] = [], tail = ''): Promise<T[]> {
     const rows = await db.query(
       `SELECT * FROM ${table} WHERE deleted = 0 AND household_id = ? ${where ? 'AND ' + where : ''} ${tail}`,
-      [needIds().household_id, ...params]
+      [hid(), ...params]
     );
     return rows.map((r) => fromRow<T>(table, r));
   }
@@ -133,6 +168,34 @@ export async function createRepo(db: Db, opts: { now?: () => number } = {}): Pro
       const cur = await getOne<Fields>(table, rowId);
       await write([{ table, row: { ...cur, ...(tombstone ? { deleted: true } : pick(table, typeof patch === 'function' ? patch(cur) : patch)) } }]);
     });
+
+  /** LWW apply of wire rows in one tx with the HLC state. Call inside serial(). */
+  async function applyRows(wires: unknown[], household: string, toOutbox: boolean): Promise<number> {
+    let st = hlc;
+    const stmts: Stmt[] = [];
+    const seen = new Map<string, string>();
+    const touched = new Set<TableName>();
+    let won = 0;
+    for (const w of wires) {
+      const p = fromWire(w, household);
+      if (!p) continue;
+      const { table, row } = p;
+      const rowHlc = row.hlc as string;
+      const key = `${table}/${row.id}`;
+      const local = seen.get(key) ?? (await db.query<{ hlc: string }>(`SELECT hlc FROM ${table} WHERE id = ?`, [row.id as string]))[0]?.hlc;
+      st = hlcReceive(st, rowHlc, now());
+      if (local !== undefined && rowHlc <= local) continue;
+      seen.set(key, rowHlc);
+      stmts.push(upsertStmt(table, row));
+      if (toOutbox) stmts.push({ sql: 'INSERT OR IGNORE INTO outbox (table_name, row_id) VALUES (?, ?)', params: [table, row.id as string] });
+      touched.add(table);
+      won++;
+    }
+    await db.tx([...stmts, setMeta('hlc', JSON.stringify(st))]);
+    hlc = st;
+    if (won) notify([...touched], toOutbox ? 'local' : 'remote');
+    return won;
+  }
 
   const loadSession = async (): Promise<Session | null> => {
     if (!ids) return null;
@@ -217,6 +280,113 @@ export async function createRepo(db: Db, opts: { now?: () => number } = {}): Pro
       }),
     updateAppointment: (rowId, patch) => change('appointments', rowId, patch),
     deleteAppointment: (rowId) => change('appointments', rowId, {}, true),
-    listAppointments: () => select<Appointment>('appointments', '', [], 'ORDER BY scheduled_at ASC')
+    listAppointments: () => select<Appointment>('appointments', '', [], 'ORDER BY scheduled_at ASC'),
+
+    async pendingChanges(limit) {
+      const entries = await db.query<{ table_name: string; row_id: string }>(
+        'SELECT table_name, row_id FROM outbox ORDER BY table_name, row_id LIMIT ?', [limit]
+      );
+      const out: WireRow[] = [];
+      for (const table of Object.keys(TABLES) as TableName[]) {
+        const idsOf = entries.filter((e) => e.table_name === table).map((e) => e.row_id);
+        if (!idsOf.length) continue;
+        const rows = await db.query(`SELECT * FROM ${table} WHERE id IN (${idsOf.map(() => '?').join(',')})`, idsOf);
+        for (const r of rows) out.push(toWire(table, fromRow<Fields>(table, r)));
+      }
+      return out;
+    },
+    ackPushed: (sent) =>
+      serial(async () => {
+        const stmts = sent
+          .filter((s) => Object.hasOwn(TABLES, s.table))
+          .map((s): Stmt => ({
+            sql: `DELETE FROM outbox WHERE table_name = ? AND row_id = ? AND EXISTS (SELECT 1 FROM ${s.table} WHERE id = ? AND hlc = ?)`,
+            params: [s.table, s.id, s.id, s.hlc]
+          }));
+        if (stmts.length) await db.tx(stmts);
+      }),
+    applyRemote: (rows) => serial(() => applyRows(rows, hid(), false)),
+
+    exportAll: () =>
+      serial(async () => {
+        const household_id = hid();
+        const rows: WireRow[] = [];
+        for (const table of Object.keys(TABLES) as TableName[]) {
+          const rs = await db.query(`SELECT * FROM ${table} WHERE household_id = ? ORDER BY id`, [household_id]);
+          for (const r of rs) rows.push(toWire(table, fromRow<Fields>(table, r), true));
+        }
+        return { format: 'babylog-export', version: 1, exported_at: now(), household_id, rows } satisfies ExportFile;
+      }),
+    importFile: (file) =>
+      serial(async () => {
+        const f = file as Partial<ExportFile> | null;
+        if (!f || f.format !== 'babylog-export' || f.version !== 1 || typeof f.household_id !== 'string' || !Array.isArray(f.rows)) {
+          throw new Error('invalid export file');
+        }
+        const current = ids?.household_id ?? pendingJoin;
+        if (current && current !== f.household_id) throw new Error('export belongs to another household');
+        if (!current) {
+          await db.tx([setMeta('pending_join', f.household_id)]);
+          pendingJoin = f.household_id;
+        }
+        return { applied: await applyRows(f.rows, f.household_id, true) };
+      }),
+
+    requeueAll: () =>
+      serial(async () => {
+        const household = hid();
+        const stmts: Stmt[] = (Object.keys(TABLES) as TableName[]).map((t) => ({
+          sql: `INSERT OR IGNORE INTO outbox (table_name, row_id) SELECT '${t}', id FROM ${t} WHERE household_id = ?`,
+          params: [household]
+        }));
+        await db.tx(stmts);
+        return (await db.query<{ n: number }>('SELECT count(*) AS n FROM outbox'))[0]!.n;
+      }),
+
+    async getSyncState() {
+      return {
+        token: await getMeta('sync_token'),
+        lastSeq: Number((await getMeta('sync_last_seq')) ?? 0),
+        householdId: await getMeta('sync_household_id')
+      };
+    },
+    setSyncState: (patch) =>
+      serial(async () => {
+        const one = (k: string, v: string | number | null | undefined): Stmt[] =>
+          v === undefined ? [] : [v === null ? delMeta(k) : setMeta(k, String(v))];
+        await db.tx([...one('sync_token', patch.token), ...one('sync_last_seq', patch.lastSeq), ...one('sync_household_id', patch.householdId)]);
+      }),
+
+    beginJoin: (householdId) =>
+      serial(async () => {
+        if (ids) throw new Error('already has a session');
+        await db.tx([setMeta('pending_join', householdId)]);
+        pendingJoin = householdId;
+      }),
+    getPendingJoin: async () => pendingJoin,
+    listMembers: () => select<Member>('members', '', [], 'ORDER BY id'),
+    completeJoin: (choice) =>
+      serial(async () => {
+        const household_id = pendingJoin;
+        if (ids || !household_id) throw new Error('no pending join');
+        const baby = (await select<Baby>('babies', '', [], 'ORDER BY id LIMIT 1'))[0];
+        if (!baby) throw new Error('household has no baby yet: sync first');
+        await getOne<Household>('households', household_id);
+        const session = (member_id: string) => {
+          const next = { household_id, member_id, baby_id: baby.id };
+          return { next, extra: [setMeta('session', JSON.stringify(next)), delMeta('pending_join')] };
+        };
+        if ('memberId' in choice) {
+          await getOne<Member>('members', choice.memberId);
+          const { next, extra } = session(choice.memberId);
+          await db.tx(extra);
+          ids = next;
+        } else {
+          const member_id = uuidv7(now());
+          const { next, extra } = session(member_id);
+          await write([{ table: 'members', row: { id: member_id, household_id, deleted: false, ...choice.newMember } }], extra, () => (ids = next));
+        }
+        pendingJoin = null;
+      })
   };
 }
