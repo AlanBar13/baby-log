@@ -330,5 +330,5 @@ Gestor JS: **pnpm workspaces**. Comandos raíz: `make dev`, `make test`, `make b
 
 1. **Licencia:** AGPL-3.0 (protege el modelo de vender la versión hospedada) vs MIT (más adopción).
 2. **Nombre** del proyecto.
-3. **Fallback de almacenamiento** si OPFS falla en algún navegador objetivo.
+3. ~~**Fallback de almacenamiento** si OPFS falla en algún navegador objetivo.~~ **Decidido (Fase 1):** VFS `opfs-sahpool`; si no hay OPFS, la app abre en memoria y muestra un aviso de que no se guardará nada. Sin segundo almacenamiento.
 4. **Cifrado de extremo a extremo** de los datos en el servidor (deseable para una versión hospedada; no es necesario para el self-hosting de la v1).
