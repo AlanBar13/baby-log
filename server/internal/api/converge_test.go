@@ -102,7 +102,7 @@ func (w *simWorld) sync(t *testing.T, c *simClient, pullFirst bool) bool {
 func runConvergence(t *testing.T, seed int64) {
 	rng := rand.New(rand.NewSource(seed))
 	w := &simWorld{e: newEnv(t, Options{}), rng: rng}
-	defer w.e.st.Close()
+	defer func() { _ = w.e.st.Close() }()
 	for i := 0; i < 2+rng.Intn(4); i++ {
 		w.ids = append(w.ids, fmt.Sprintf("id%d", i))
 	}

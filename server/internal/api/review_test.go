@@ -115,7 +115,7 @@ func TestRevokeClosesStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if w := e.do("POST", "/api/pair/devices/dB/revoke", a, nil); w.Code != 204 {
 		t.Fatalf("revoke %d", w.Code)
 	}

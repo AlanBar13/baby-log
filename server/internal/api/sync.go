@@ -211,7 +211,9 @@ func (s *server) stream(w http.ResponseWriter, r *http.Request, d device) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
-	fmt.Fprintf(w, "data: {\"seq\":%d}\n\n", top)
+	if _, err := fmt.Fprintf(w, "data: {\"seq\":%d}\n\n", top); err != nil {
+		return
+	}
 	fl.Flush()
 	tick := time.NewTicker(s.opt.PingEvery)
 	defer tick.Stop()
@@ -222,9 +224,12 @@ func (s *server) stream(w http.ResponseWriter, r *http.Request, d device) {
 		case <-sb.closed:
 			return
 		case seq := <-sb.ch:
-			fmt.Fprintf(w, "data: {\"seq\":%d}\n\n", seq)
+			_, err = fmt.Fprintf(w, "data: {\"seq\":%d}\n\n", seq)
 		case <-tick.C:
-			fmt.Fprint(w, ": ping\n\n")
+			_, err = fmt.Fprint(w, ": ping\n\n")
+		}
+		if err != nil {
+			return // client gone
 		}
 		fl.Flush()
 	}

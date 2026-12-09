@@ -50,7 +50,7 @@ func (s *Store) Tx(ctx context.Context, fn func(q *Queries) error) error {
 	if err != nil {
 		return err
 	}
-	if err := fn(s.Queries.WithTx(tx)); err != nil {
+	if err := fn(s.WithTx(tx)); err != nil {
 		_ = tx.Rollback()
 		return err
 	}

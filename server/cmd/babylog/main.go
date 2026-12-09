@@ -48,7 +48,7 @@ func backup(dest string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	return st.Backup(context.Background(), dest)
 }
 
@@ -67,7 +67,7 @@ func serve() {
 		slog.Error("db", "err", err)
 		os.Exit(1)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
