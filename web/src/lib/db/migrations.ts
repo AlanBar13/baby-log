@@ -61,7 +61,15 @@ CREATE TABLE outbox (
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `,
   // Local-only photos: never synced, outboxed or exported.
-  `CREATE TABLE photos (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL);`
+  `CREATE TABLE photos (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL);`,
+  // Phase 4: synced reminders (PLAN.md §8.1).
+  `
+CREATE TABLE reminders (${sync},
+  kind TEXT NOT NULL CHECK (kind IN ('feeding', 'medication', 'appointment')),
+  rule TEXT NOT NULL CHECK (json_valid(rule)),
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
+);
+`
 ];
 
 type Exec = (sql: string, params?: SqlValue[]) => unknown;

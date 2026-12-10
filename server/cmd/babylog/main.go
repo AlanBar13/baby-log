@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"babylog/internal/api"
+	"babylog/internal/push"
 	"babylog/internal/store"
 	"babylog/internal/web"
 )
@@ -71,9 +72,16 @@ func serve() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	ps, err := push.New(ctx, st, os.Getenv("BABYLOG_VAPID_SUBJECT"), nil)
+	if err != nil {
+		slog.Error("push", "err", err)
+		os.Exit(1)
+	}
+	pushDone := make(chan struct{})
+	go func() { defer close(pushDone); ps.Run(ctx) }()
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           api.NewHandler(spa, st, api.Options{SetupToken: os.Getenv("BABYLOG_SETUP_TOKEN")}),
+		Handler:           api.NewHandler(spa, st, api.Options{SetupToken: os.Getenv("BABYLOG_SETUP_TOKEN"), Push: ps}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       time.Minute,
 		IdleTimeout:       2 * time.Minute,
@@ -97,4 +105,5 @@ func serve() {
 		os.Exit(1)
 	}
 	<-done
+	<-pushDone
 }

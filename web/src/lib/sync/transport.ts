@@ -22,6 +22,11 @@ export interface Transport {
   pull(since: number, limit: number): Promise<PullResult>;
   /** Resolves when the stream ends or is aborted; rejects on errors. */
   stream(onSeq: (seq: number) => void, signal: AbortSignal): Promise<void>;
+  /** PLAN.md §8.1 Web Push endpoints. */
+  pushKey(): Promise<{ key: string }>;
+  pushSubscribe(sub: PushSubscriptionJSON): Promise<void>;
+  pushUnsubscribe(endpoint: string): Promise<void>;
+  pushTest(): Promise<void>;
 }
 
 export function createHttpTransport(baseUrl: string, getToken: () => Promise<string | null>): Transport {
@@ -55,6 +60,10 @@ export function createHttpTransport(baseUrl: string, getToken: () => Promise<str
     async revoke(id) { await call('POST', `/api/pair/devices/${encodeURIComponent(id)}/revoke`); },
     async push(changes) { return json(await call('POST', '/api/sync/push', { body: { changes } })); },
     async pull(since, limit) { return json(await call('GET', `/api/sync/pull?since=${since}&limit=${limit}`)); },
+    async pushKey() { return json(await call('GET', '/api/push/key', { auth: false })); },
+    async pushSubscribe(sub) { await call('POST', '/api/push/subscribe', { body: sub }); },
+    async pushUnsubscribe(endpoint) { await call('POST', '/api/push/unsubscribe', { body: { endpoint } }); },
+    async pushTest() { await call('POST', '/api/push/test'); },
     async stream(onSeq, signal) {
       const res = await call('GET', '/api/sync/stream', { signal, headers: { Accept: 'text/event-stream' } }).catch((e) => {
         if (signal.aborted) return null;

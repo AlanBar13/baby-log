@@ -10,6 +10,35 @@ import (
 	"database/sql"
 )
 
+const appointmentTimes = `-- name: AppointmentTimes :many
+SELECT CAST(json_extract(cols, '$.scheduled_at') AS INTEGER) AS scheduled_at FROM rows
+WHERE table_name = 'appointments' AND household_id = ? AND deleted = 0
+  AND json_valid(cols) AND json_extract(cols, '$.scheduled_at') IS NOT NULL
+`
+
+func (q *Queries) AppointmentTimes(ctx context.Context, householdID string) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, appointmentTimes, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var scheduled_at int64
+		if err := rows.Scan(&scheduled_at); err != nil {
+			return nil, err
+		}
+		items = append(items, scheduled_at)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countDevices = `-- name: CountDevices :one
 SELECT COUNT(*) FROM devices WHERE id = ?
 `
@@ -48,6 +77,38 @@ func (q *Queries) CountLiveInvites(ctx context.Context, arg CountLiveInvitesPara
 	return count, err
 }
 
+const deleteDeviceSubscriptions = `-- name: DeleteDeviceSubscriptions :exec
+DELETE FROM push_subscriptions WHERE device_id = ?
+`
+
+func (q *Queries) DeleteDeviceSubscriptions(ctx context.Context, deviceID string) error {
+	_, err := q.db.ExecContext(ctx, deleteDeviceSubscriptions, deviceID)
+	return err
+}
+
+const deleteHouseholdSubscription = `-- name: DeleteHouseholdSubscription :exec
+DELETE FROM push_subscriptions WHERE endpoint = ? AND household_id = ?
+`
+
+type DeleteHouseholdSubscriptionParams struct {
+	Endpoint    string
+	HouseholdID string
+}
+
+func (q *Queries) DeleteHouseholdSubscription(ctx context.Context, arg DeleteHouseholdSubscriptionParams) error {
+	_, err := q.db.ExecContext(ctx, deleteHouseholdSubscription, arg.Endpoint, arg.HouseholdID)
+	return err
+}
+
+const deleteSubscription = `-- name: DeleteSubscription :exec
+DELETE FROM push_subscriptions WHERE endpoint = ?
+`
+
+func (q *Queries) DeleteSubscription(ctx context.Context, endpoint string) error {
+	_, err := q.db.ExecContext(ctx, deleteSubscription, endpoint)
+	return err
+}
+
 const deviceByTokenHash = `-- name: DeviceByTokenHash :one
 SELECT id, household_id, revoked, last_seen_at FROM devices WHERE token_hash = ?
 `
@@ -71,6 +132,61 @@ func (q *Queries) DeviceByTokenHash(ctx context.Context, tokenHash string) (Devi
 	return i, err
 }
 
+const deviceSubscriptions = `-- name: DeviceSubscriptions :many
+SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE device_id = ?
+`
+
+type DeviceSubscriptionsRow struct {
+	Endpoint string
+	P256dh   string
+	Auth     string
+}
+
+func (q *Queries) DeviceSubscriptions(ctx context.Context, deviceID string) ([]DeviceSubscriptionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, deviceSubscriptions, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeviceSubscriptionsRow
+	for rows.Next() {
+		var i DeviceSubscriptionsRow
+		if err := rows.Scan(&i.Endpoint, &i.P256dh, &i.Auth); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const firedAt = `-- name: FiredAt :one
+SELECT fired_at FROM reminder_fired WHERE reminder_id = ?
+`
+
+func (q *Queries) FiredAt(ctx context.Context, reminderID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, firedAt, reminderID)
+	var fired_at int64
+	err := row.Scan(&fired_at)
+	return fired_at, err
+}
+
+const getSetting = `-- name: GetSetting :one
+SELECT value FROM settings WHERE key = ?
+`
+
+func (q *Queries) GetSetting(ctx context.Context, key string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getSetting, key)
+	var value string
+	err := row.Scan(&value)
+	return value, err
+}
+
 const householdMaxSeq = `-- name: HouseholdMaxSeq :one
 SELECT CAST(COALESCE(MAX(server_seq), 0) AS INTEGER) FROM rows WHERE household_id = ?
 `
@@ -80,6 +196,72 @@ func (q *Queries) HouseholdMaxSeq(ctx context.Context, householdID string) (int6
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const householdReminders = `-- name: HouseholdReminders :many
+SELECT id, cols FROM rows WHERE table_name = 'reminders' AND household_id = ? AND deleted = 0 AND json_valid(cols)
+`
+
+type HouseholdRemindersRow struct {
+	ID   string
+	Cols string
+}
+
+func (q *Queries) HouseholdReminders(ctx context.Context, householdID string) ([]HouseholdRemindersRow, error) {
+	rows, err := q.db.QueryContext(ctx, householdReminders, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HouseholdRemindersRow
+	for rows.Next() {
+		var i HouseholdRemindersRow
+		if err := rows.Scan(&i.ID, &i.Cols); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const householdSubscriptions = `-- name: HouseholdSubscriptions :many
+SELECT s.endpoint, s.p256dh, s.auth FROM push_subscriptions s
+JOIN devices d ON d.id = s.device_id WHERE d.revoked = 0 AND s.household_id = ?
+`
+
+type HouseholdSubscriptionsRow struct {
+	Endpoint string
+	P256dh   string
+	Auth     string
+}
+
+func (q *Queries) HouseholdSubscriptions(ctx context.Context, householdID string) ([]HouseholdSubscriptionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, householdSubscriptions, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HouseholdSubscriptionsRow
+	for rows.Next() {
+		var i HouseholdSubscriptionsRow
+		if err := rows.Scan(&i.Endpoint, &i.P256dh, &i.Auth); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertDevice = `-- name: InsertDevice :exec
@@ -152,6 +334,20 @@ func (q *Queries) InviteByHash(ctx context.Context, codeHash string) (InviteByHa
 	var i InviteByHashRow
 	err := row.Scan(&i.HouseholdID, &i.ExpiresAt, &i.UsedAt)
 	return i, err
+}
+
+const lastFeedingStart = `-- name: LastFeedingStart :one
+SELECT CAST(json_extract(cols, '$.started_at') AS INTEGER) AS started_at FROM rows
+WHERE table_name = 'events' AND household_id = ? AND deleted = 0
+  AND json_valid(cols) AND json_extract(cols, '$.type') = 'feeding' AND json_extract(cols, '$.started_at') IS NOT NULL
+ORDER BY 1 DESC LIMIT 1
+`
+
+func (q *Queries) LastFeedingStart(ctx context.Context, householdID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, lastFeedingStart, householdID)
+	var started_at int64
+	err := row.Scan(&started_at)
+	return started_at, err
 }
 
 const listDevices = `-- name: ListDevices :many
@@ -308,6 +504,65 @@ func (q *Queries) RowMeta(ctx context.Context, arg RowMetaParams) (RowMetaRow, e
 	return i, err
 }
 
+const setFiredAt = `-- name: SetFiredAt :exec
+INSERT INTO reminder_fired (reminder_id, household_id, fired_at) VALUES (?, ?, ?)
+ON CONFLICT (reminder_id) DO UPDATE SET fired_at = excluded.fired_at
+`
+
+type SetFiredAtParams struct {
+	ReminderID  string
+	HouseholdID string
+	FiredAt     int64
+}
+
+func (q *Queries) SetFiredAt(ctx context.Context, arg SetFiredAtParams) error {
+	_, err := q.db.ExecContext(ctx, setFiredAt, arg.ReminderID, arg.HouseholdID, arg.FiredAt)
+	return err
+}
+
+const setSetting = `-- name: SetSetting :exec
+INSERT INTO settings (key, value) VALUES (?, ?)
+ON CONFLICT (key) DO UPDATE SET value = excluded.value
+`
+
+type SetSettingParams struct {
+	Key   string
+	Value string
+}
+
+func (q *Queries) SetSetting(ctx context.Context, arg SetSettingParams) error {
+	_, err := q.db.ExecContext(ctx, setSetting, arg.Key, arg.Value)
+	return err
+}
+
+const subscriptionHouseholds = `-- name: SubscriptionHouseholds :many
+SELECT DISTINCT s.household_id FROM push_subscriptions s
+JOIN devices d ON d.id = s.device_id WHERE d.revoked = 0
+`
+
+func (q *Queries) SubscriptionHouseholds(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, subscriptionHouseholds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var household_id string
+		if err := rows.Scan(&household_id); err != nil {
+			return nil, err
+		}
+		items = append(items, household_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const touchDevice = `-- name: TouchDevice :exec
 UPDATE devices SET last_seen_at = ? WHERE id = ?
 `
@@ -352,6 +607,39 @@ func (q *Queries) UpsertRow(ctx context.Context, arg UpsertRowParams) (int64, er
 		arg.Deleted,
 		arg.ServerSeq,
 		arg.Cols,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const upsertSubscription = `-- name: UpsertSubscription :execrows
+INSERT INTO push_subscriptions (endpoint, household_id, device_id, p256dh, auth, created_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (endpoint) DO UPDATE SET
+  household_id = excluded.household_id, device_id = excluded.device_id,
+  p256dh = excluded.p256dh, auth = excluded.auth
+WHERE push_subscriptions.household_id = excluded.household_id
+`
+
+type UpsertSubscriptionParams struct {
+	Endpoint    string
+	HouseholdID string
+	DeviceID    string
+	P256dh      string
+	Auth        string
+	CreatedAt   int64
+}
+
+func (q *Queries) UpsertSubscription(ctx context.Context, arg UpsertSubscriptionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, upsertSubscription,
+		arg.Endpoint,
+		arg.HouseholdID,
+		arg.DeviceID,
+		arg.P256dh,
+		arg.Auth,
+		arg.CreatedAt,
 	)
 	if err != nil {
 		return 0, err

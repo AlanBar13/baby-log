@@ -1,6 +1,6 @@
 import {
   Appointment, HLC_ZERO, TABLES, hlcNow, hlcReceive, parseEventData, uuidv7,
-  type Baby, type Event, type EventData, type EventType, type Household, type HlcState, type Member, type TableName
+  type Reminder, type ReminderRule, type Baby, type Event, type EventData, type EventType, type Household, type HlcState, type Member, type TableName
 } from '@babylog/schema';
 import type { Db, Row, SqlValue, Stmt } from '../db/types';
 import { fromWire, toWire, type ExportFile, type WireRow } from '../sync/wire';
@@ -44,6 +44,13 @@ export interface Repo {
   updateAppointment(id: string, patch: Partial<Pick<Appointment, 'kind' | 'scheduled_at' | 'doctor' | 'location' | 'summary' | 'questions'>>): Promise<void>;
   deleteAppointment(id: string): Promise<void>;
   listAppointments(): Promise<Appointment[]>;
+  createReminder(input: ReminderRule & { enabled?: boolean }): Promise<Reminder>;
+  updateReminder(id: string, patch: { rule?: Reminder['rule']; enabled?: boolean }): Promise<void>;
+  deleteReminder(id: string): Promise<void>;
+  listReminders(): Promise<Reminder[]>;
+  /** Local-only (meta, not synced/exported): last instance fired per reminder id. */
+  getLastFired(): Promise<Record<string, number>>;
+  setLastFired(id: string, at: number): Promise<void>;
 
   // --- sync ---
   pendingChanges(limit: number): Promise<WireRow[]>;
@@ -65,12 +72,13 @@ export interface Repo {
 
 export interface SyncState { token: string | null; lastSeq: number; householdId: string | null }
 
-const JSON_COLS = ['data', 'questions'];
+const JSON_COLS = ['data', 'questions', 'rule'];
 const ser = (v: unknown): SqlValue =>
   typeof v === 'boolean' ? (v ? 1 : 0) : v !== null && typeof v === 'object' ? JSON.stringify(v) : (v as SqlValue);
 
 function fromRow<T>(table: TableName, r: Row): T {
   const o: Fields = { ...r, deleted: r.deleted === 1 };
+  if (table === 'reminders') o.enabled = r.enabled === 1;
   for (const c of JSON_COLS) if (typeof o[c] === 'string') o[c] = JSON.parse(o[c]);
   return TABLES[table].parse(o) as T;
 }
@@ -170,7 +178,8 @@ export async function createRepo(db: Db, opts: { now?: () => number } = {}): Pro
   const EDITABLE: Record<string, string[]> = {
     babies: ['name','sex','birth_at','due_date','birth_weight_g','birth_length_cm','birth_head_cm','gestational_weeks','apgar_1','apgar_5','blood_type','notes'],
     events: ['started_at','ended_at','data','note'],
-    appointments: ['kind','scheduled_at','doctor','location','summary','questions']
+    appointments: ['kind','scheduled_at','doctor','location','summary','questions'],
+    reminders: ['rule', 'enabled']
   };
   const pick = (table: string, p: Fields): Fields =>
     Object.fromEntries(Object.entries(p).filter(([k]) => EDITABLE[table]!.includes(k)));
@@ -333,6 +342,20 @@ export async function createRepo(db: Db, opts: { now?: () => number } = {}): Pro
     updateAppointment: (rowId, patch) => change('appointments', rowId, patch),
     deleteAppointment: (rowId) => change('appointments', rowId, {}, true),
     listAppointments: () => select<Appointment>('appointments', '', [], 'ORDER BY scheduled_at ASC'),
+
+    createReminder: (i) =>
+      serial(async () => {
+        const row = { id: uuidv7(now()), household_id: needIds().household_id, deleted: false, enabled: i.enabled ?? true, kind: i.kind, rule: i.rule };
+        return (await write([{ table: 'reminders', row }]))[0] as Reminder;
+      }),
+    updateReminder: (rowId, patch) => change('reminders', rowId, patch),
+    deleteReminder: (rowId) => change('reminders', rowId, {}, true),
+    listReminders: () => select<Reminder>('reminders', '', [], 'ORDER BY id'),
+    async getLastFired() {
+      const rows = await db.query<{ key: string; value: string }>("SELECT key, value FROM meta WHERE key LIKE 'last_fired:%'");
+      return Object.fromEntries(rows.map((r) => [r.key.slice('last_fired:'.length), Number(r.value)]));
+    },
+    setLastFired: (rid, at) => db.tx([setMeta(`last_fired:${rid}`, String(at))]),
 
     async pendingChanges(limit) {
       const entries = await db.query<{ table_name: string; row_id: string }>(

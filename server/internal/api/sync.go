@@ -22,7 +22,7 @@ const (
 )
 
 // ponytail: extend per phase (PLAN 5.1); cols stay opaque.
-var syncTables = map[string]bool{"households": true, "members": true, "babies": true, "events": true, "appointments": true}
+var syncTables = map[string]bool{"households": true, "members": true, "babies": true, "events": true, "appointments": true, "reminders": true}
 
 type wireRow struct {
 	Table     string          `json:"table"`

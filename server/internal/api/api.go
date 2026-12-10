@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"babylog/internal/push"
 	"babylog/internal/store"
 )
 
@@ -21,10 +22,12 @@ func init() {
 
 // Options configures the API. Zero values get production defaults.
 type Options struct {
-	SetupToken string           // BABYLOG_SETUP_TOKEN; empty = open household creation
-	Now        func() time.Time // injectable clock
-	PairLimit  int              // pairing requests per minute per IP (default 10)
-	PingEvery  time.Duration    // SSE keep-alive interval (default 25s)
+	SetupToken string                 // BABYLOG_SETUP_TOKEN; empty = open household creation
+	Now        func() time.Time       // injectable clock
+	PairLimit  int                    // pairing requests per minute per IP (default 10)
+	PingEvery  time.Duration          // SSE keep-alive interval (default 25s)
+	Push       *push.Service          // Web Push; nil disables /api/push/*
+	PushHostOK func(host string) bool // test hook replacing the push-service allowlist
 }
 
 type server struct {
@@ -95,6 +98,12 @@ func NewHandler(spa fs.FS, st *store.Store, opt Options) http.Handler {
 		mux.HandleFunc("POST /api/sync/push", s.auth(s.push))
 		mux.HandleFunc("GET /api/sync/pull", s.auth(s.pull))
 		mux.HandleFunc("GET /api/sync/stream", s.auth(s.stream))
+		if opt.Push != nil {
+			mux.HandleFunc("GET /api/push/key", s.pushKey)
+			mux.HandleFunc("POST /api/push/subscribe", s.auth(s.pushSubscribe))
+			mux.HandleFunc("POST /api/push/unsubscribe", s.auth(s.pushUnsubscribe))
+			mux.HandleFunc("POST /api/push/test", s.auth(s.pushTest))
+		}
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, `{"error":"not found"}`)

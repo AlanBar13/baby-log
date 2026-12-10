@@ -225,6 +225,10 @@ func (s *server) revokeDevice(w http.ResponseWriter, r *http.Request, d device) 
 	case n == 0:
 		writeErr(w, http.StatusNotFound, "not_found")
 	default:
+		if err := s.st.DeleteDeviceSubscriptions(r.Context(), r.PathValue("id")); err != nil {
+			writeErr(w, http.StatusInternalServerError, "internal")
+			return
+		}
 		s.broker.kick(d.HouseholdID, r.PathValue("id"))
 		w.WriteHeader(http.StatusNoContent)
 	}

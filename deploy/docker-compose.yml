@@ -11,6 +11,8 @@ services:
     # environment:
     #   # Si se define, crear un hogar nuevo requiere este token (header X-Setup-Token).
     #   BABYLOG_SETUP_TOKEN: "cambia-esto"
+    #   # Contacto VAPID para Web Push (mailto: o https:).
+    #   BABYLOG_VAPID_SUBJECT: "mailto:tu-correo@ejemplo.com"
     restart: unless-stopped
 
 volumes:
