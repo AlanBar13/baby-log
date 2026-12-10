@@ -12,7 +12,7 @@ describe('db', () => {
     const db = await openMemoryDb();
     const [r] = await db.query<{ user_version: number }>('PRAGMA user_version');
     expect(r.user_version).toBe(migrations.length);
-    expect(r.user_version).toBe(2);
+    expect(r.user_version).toBe(3);
   });
 
   it('re-running migrate is a no-op', async () => {

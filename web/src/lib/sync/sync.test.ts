@@ -29,6 +29,7 @@ describe('wire', () => {
     await repo.onboard(input);
     await repo.startEvent('fetal_movement_session', { count: 3 });
     await repo.createAppointment({ kind: 'prenatal', scheduled_at: BASE, questions: ['q1'] });
+    await repo.createReminder({ kind: 'medication', rule: { name: 'x', every_min: 480, start_at: BASE, until: null }, enabled: false });
     const rows = (await repo.exportAll()).rows;
     expect(new Set(rows.map((r) => r.table))).toEqual(new Set(Object.keys(TABLES)));
     for (const w of rows) {

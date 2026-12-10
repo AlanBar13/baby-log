@@ -30,6 +30,21 @@ type Invite struct {
 	UsedAt      sql.NullInt64
 }
 
+type PushSubscription struct {
+	Endpoint    string
+	HouseholdID string
+	DeviceID    string
+	P256dh      string
+	Auth        string
+	CreatedAt   int64
+}
+
+type ReminderFired struct {
+	ReminderID  string
+	HouseholdID string
+	FiredAt     int64
+}
+
 type Row struct {
 	TableName   string
 	ID          string
@@ -44,4 +59,9 @@ type Row struct {
 type SeqCounter struct {
 	ID    int64
 	Value int64
+}
+
+type Setting struct {
+	Key   string
+	Value string
 }

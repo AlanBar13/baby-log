@@ -74,11 +74,27 @@ export const Appointment = SyncColumns.extend({
 });
 export type Appointment = z.infer<typeof Appointment>;
 
+const reminderBase = SyncColumns.extend({ enabled: z.boolean() });
+
+/** PLAN.md §8.1: `rule` depends on `kind`. */
+export const Reminder = z.discriminatedUnion("kind", [
+  reminderBase.extend({ kind: z.literal("feeding"), rule: z.object({ after_min: z.number().int().min(15).max(1440) }) }),
+  reminderBase.extend({
+    kind: z.literal("medication"),
+    rule: z.object({ name: z.string(), every_min: z.number().int().min(15), start_at: ms, until: nInt }),
+  }),
+  reminderBase.extend({ kind: z.literal("appointment"), rule: z.object({ before_min: z.number().int().min(0).max(10080) }) }),
+]);
+export type Reminder = z.infer<typeof Reminder>;
+/** `kind` + `rule` as a correlated union (what the schedule and create need). */
+export type ReminderRule = { [K in Reminder["kind"]]: Pick<Extract<Reminder, { kind: K }>, "kind" | "rule"> }[Reminder["kind"]];
+
 export const TABLES = {
   households: Household,
   members: Member,
   babies: Baby,
   events: Event,
   appointments: Appointment,
+  reminders: Reminder,
 } as const;
 export type TableName = keyof typeof TABLES;

@@ -5,6 +5,7 @@
   import { t, type MessageKey } from '../lib/i18n/es-MX';
   import { getRepo } from '../lib/repo';
   import { live } from '../lib/ui/live.svelte';
+  import { alerts, startReminderLoop } from '../lib/reminders/loop.svelte';
   import Onboarding from '../lib/ui/Onboarding.svelte';
   import { initSync, syncUi } from '../lib/ui/sync.svelte';
 
@@ -21,15 +22,26 @@
   });
 
   const hasSession = $derived(!!session.value);
+  let syncReady = $state(false);
   $effect(() => {
-    if (hasSession) void initSync();
+    if (hasSession) void initSync().then(() => (syncReady = true));
+  });
+  // Without a server the app itself fires reminders (only while open); with a token the server pushes them.
+  $effect(() => {
+    if (!hasSession || !syncReady || syncUi.token) return;
+    let stop = () => {};
+    let dead = false;
+    void getRepo().then((r) => { if (!dead) stop = startReminderLoop(r); });
+    return () => { dead = true; stop(); };
   });
   async function forget() {
     await (await getRepo()).setSyncState({ token: null });
     await initSync();
   }
 
-  const babyLinks: [string, MessageKey][] = [['/', 'nav.home'], ['/hoy', 'nav.today'], ['/ajustes', 'nav.settings']];
+  const babyLinks: [string, MessageKey][] = [
+    ['/', 'nav.home'], ['/hoy', 'nav.today'], ['/recordatorios', 'nav.reminders'], ['/ajustes', 'nav.settings']
+  ];
   const pregLinks: [string, MessageKey][] = [
     ['/', 'nav.home'], ['/contracciones', 'nav.contractions'], ['/movimientos', 'nav.movements'],
     ['/citas', 'nav.appointments'], ['/ajustes', 'nav.settings']
@@ -59,6 +71,12 @@
   {:else if syncUi.token && syncUi.status.state === 'clock_skew'}
     <div class="banner" role="alert">{t('sync.banner.clock_skew')}</div>
   {/if}
+  {#each alerts as a, i (a.id + i)}
+    <div class="banner" role="alert">
+      {a.text}
+      <button onclick={() => alerts.splice(i, 1)}>{t('common.close')}</button>
+    </div>
+  {/each}
   <div class="page">{@render children()}</div>
   <nav aria-label={t('nav.label')}>
     {#each links as [href, key] (href)}

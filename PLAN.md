@@ -99,7 +99,8 @@ server_seq    INTEGER            -- asignado por el servidor (solo en el servido
 - `vaccine_doses`: id, baby_id, catalog_id, applied_at, lot, place, reaction_note, + sync
 - `appointments`: id, household_id, baby_id (nullable), kind (`prenatal` | `pediatra` | `otro`),
   scheduled_at, doctor, location, questions (JSON array), summary, + sync
-- `reminders`: id, household_id, kind, rule (JSON), next_fire_at, enabled, + sync
+- `reminders`: id, household_id, kind, rule (JSON), enabled, + sync
+  (sin `next_fire_at` guardado: se calcula de la regla y los datos en cliente y servidor; ver §8.1)
 - `screenings`: id, baby_id, kind (`metabolico` | `auditivo` | `cardiaco` | `visual` | `cadera`),
   done_at, result (`normal` | `repetir` | `referido` | `pendiente`), note, + sync
 
@@ -171,7 +172,7 @@ Todas las respuestas son JSON. Errores: `{ "error": "<código>" }` con el status
 - `cols` = todas las columnas de la tabla **excepto** las de sync (`id`, `household_id`, `hlc`, `device_id`, `deleted`, `server_seq`), con los mismos nombres y tipos que en el cliente (JSON anidado como objeto, no string).
 - `household_id` **no viaja**: el servidor usa el del token. Para la tabla `households`, `id` debe ser igual al household del token.
 - `server_seq` solo aparece en pull y export.
-- Tablas permitidas: `households`, `members`, `babies`, `events`, `appointments` (se amplía por fase).
+- Tablas permitidas: `households`, `members`, `babies`, `events`, `appointments`, `reminders` (se amplía por fase).
 
 **Almacenamiento en el servidor:** una tabla genérica `rows(table_name, id, household_id, hlc, device_id, deleted, server_seq UNIQUE, cols JSON)` con PK `(table_name, id)`. El servidor solo interpreta las columnas de sync; `cols` es opaco salvo validaciones de tamaño (≤ 64 KB) y, para `events`, que `cols.type` sea string no vacío y `cols.data` un objeto. Así el esquema del servidor no cambia en cada fase. `server_seq` es un contador global monotónico asignado dentro de la transacción de escritura.
 
@@ -248,7 +249,34 @@ Texto fijo y visible en Ajustes y en la primera apertura: "Esta app es una bitá
 - **Con servidor:** el servidor guarda los `reminders` (se sincronizan), calcula `next_fire_at` y envía Web Push a los dispositivos del hogar. El payload lleva lo mínimo ("Recordatorio de toma"), nunca datos médicos.
 - **Sin servidor:** los recordatorios solo funcionan con la app abierta (las PWA no pueden programar notificaciones locales de forma confiable). Explícalo en la UI.
 - iOS: Web Push solo funciona con la PWA instalada en la pantalla de inicio. Muestra una guía de instalación.
-- Tipos de recordatorio v1: próxima toma (relativa a la última), medicamento (cada X h, hasta una fecha), cita, vacuna próxima.
+- Tipos de recordatorio v1: próxima toma (relativa a la última), medicamento (cada X h, hasta una fecha), cita, vacuna próxima
+  (vacuna se implementa en la fase 5, junto con el catálogo).
+
+### 8.1 Contrato (Fase 4)
+
+**Reglas (`reminders.rule`, por `kind`)** — instancias = momentos en que el recordatorio "toca":
+| kind | rule | instancias |
+|---|---|---|
+| `feeding` | `{ after_min: int 15..1440 }` | una: `started_at` de la última toma no borrada + `after_min` |
+| `medication` | `{ name: string, every_min: int ≥ 15, start_at: ms, until: ms \| null }` | `start_at + k·every_min` (k ≥ 0) mientras ≤ `until` |
+| `appointment` | `{ before_min: int 0..10080 }` | `scheduled_at − before_min` de cada cita no borrada con `scheduled_at > now` |
+
+- `latestDue(now)` = la instancia más reciente ≤ `now` (o ninguna). Un recordatorio dispara cuando `enabled`, no borrado, `latestDue(now) > last_fired` y `now − latestDue(now) ≤ 15 min`; luego `last_fired = latestDue(now)`. Así nunca se repite la misma instancia, y nada viejo suena al crear o reactivar un recordatorio ni tras una caída larga del servidor.
+- Misma lógica en TS y Go con vectores compartidos en `packages/schema/reminder-vectors.json`.
+- `last_fired` no se sincroniza: el servidor lo guarda en su tabla `reminder_fired`; el cliente sin servidor, en `meta`.
+
+**Web Push (RFC 8030/8291/8292)** — implementado con la stdlib de Go (`crypto/ecdh`, `crypto/hkdf`, AES-GCM, ES256), sin dependencias.
+- Claves VAPID P-256 generadas al primer arranque y guardadas en la BD del servidor (entran en el respaldo). `BABYLOG_VAPID_SUBJECT` (default `https://github.com/AlanBar13/baby-log`).
+- Scheduler en el servidor: cada 30 s evalúa los recordatorios de los hogares con suscripciones y manda push a **todas** las suscripciones de dispositivos no revocados del hogar. Payload: `{"kind":"feeding"|"medication"|"appointment"|"test","id":"<reminder id>"}` — nunca datos médicos; el service worker pone el texto en español. Respuesta 404/410 del push service → se borra la suscripción. `TTL: 3600`, `Urgency: high`.
+
+| Método y ruta | Auth | Body → Respuesta |
+|---|---|---|
+| `GET /api/push/key` | no | → `{key}` (clave pública VAPID, base64url sin padding, punto sin comprimir de 65 bytes) |
+| `POST /api/push/subscribe` | sí | `{endpoint, keys: {p256dh, auth}}` (forma de `PushSubscription.toJSON()`; `endpoint` https ≤ 2 KB, p256dh 65 bytes, auth 16 bytes) → `204`. Upsert por `endpoint`, ligado al dispositivo del token. Inválido o host fuera de la allowlist (`fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.notify.windows.com`, `*.push.apple.com`; evita SSRF) → `400 bad_request`. Endpoint ya registrado por otro hogar → `409 conflict`. |
+| `POST /api/push/unsubscribe` | sí | `{endpoint}` → `204` (solo borra si es del mismo hogar) |
+| `POST /api/push/test` | sí | → `204`; manda `{"kind":"test"}` a las suscripciones del dispositivo que llama |
+
+Revocar un dispositivo borra sus suscripciones.
 
 ---
 

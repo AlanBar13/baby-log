@@ -93,6 +93,11 @@ export function createFakeServer(opts: { now?: () => number } = {}) {
           hasMore: all.length > page.length
         };
       },
+      // Web Push is not simulated: stubs only.
+      async pushKey() { return { key: '' }; },
+      async pushSubscribe() { await auth(); },
+      async pushUnsubscribe() { await auth(); },
+      async pushTest() { await auth(); },
       async stream(onSeq, signal) {
         await auth();
         await new Promise<void>((resolve) => {

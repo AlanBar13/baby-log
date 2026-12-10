@@ -209,4 +209,24 @@ describe('repo review fixes', () => {
     expect(seen).not.toBeNull();
     expect(seen).not.toBe('unset');
   });
+
+  it('reminders keep boolean enabled and object rule through export/import and toWire/applyRemote', async () => {
+    const a = await setup();
+    await a.repo.onboard(input);
+    const r = await a.repo.createReminder({ kind: 'medication', rule: { name: 'Vit D', every_min: 480, start_at: 1000, until: null }, enabled: false });
+    const rule = { name: 'Vit D', every_min: 480, start_at: 1000, until: null };
+    const b = await setup();
+    await b.repo.importFile(await a.repo.exportAll());
+    const imported = (await b.repo.listReminders()).find((x) => x.id === r.id);
+    expect(imported?.enabled).toBe(false);
+    expect(imported?.rule).toEqual(rule);
+
+    clock += 1000;
+    await a.repo.updateReminder(r.id, { enabled: true });
+    const wire = (await a.repo.pendingChanges(100)).filter((w) => w.table === 'reminders');
+    expect(await b.repo.applyRemote(wire)).toBe(1);
+    const synced = (await b.repo.listReminders()).find((x) => x.id === r.id);
+    expect(synced?.enabled).toBe(true);
+    expect(synced?.rule).toEqual(rule);
+  });
 });

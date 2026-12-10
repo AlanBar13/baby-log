@@ -1,5 +1,16 @@
 # Changelog
 
+## Fase 4 — Recordatorios y push
+
+- Recordatorios sincronizados: próxima toma (horas después de la última), medicamento (cada X h hasta una fecha) y cita (minutos antes). Pantalla `/recordatorios` para crearlos, activarlos y borrarlos, con la próxima hora.
+- Web Push implementado con la stdlib de Go (cifrado aes128gcm + VAPID ES256), sin dependencias nuevas; claves VAPID generadas al primer arranque. `BABYLOG_VAPID_SUBJECT` opcional.
+- Scheduler en el servidor (cada 30 s) que avisa a todos los dispositivos del hogar; payload sin datos médicos. Solo dispara instancias con ≤ 15 min de retraso y nunca repite una.
+- Suscripciones solo a servicios de push conocidos (evita SSRF); revocar un dispositivo borra sus suscripciones.
+- Activar, probar y desactivar notificaciones por dispositivo; sin servidor, los recordatorios suenan con la app abierta.
+- Guía de instalación en iOS para recibir notificaciones.
+- El recordatorio de vacuna se mueve a la fase 5 (depende del catálogo).
+- Pruebas: vectores compartidos Go/TS, descifrado de push, e2e de la pantalla y test de aceptación con dos dispositivos emparejados.
+
 ## Fase 3 — Modo bebé: registro rápido
 
 - "¡Ya nació!": formulario con los datos del nacimiento (no acepta fechas futuras) que cambia la app al modo bebé.

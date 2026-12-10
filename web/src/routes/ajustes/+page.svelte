@@ -4,6 +4,7 @@
   import { getRepo } from '../../lib/repo';
   import { ApiError, createHttpTransport, getSync } from '../../lib/sync';
   import type { Transport } from '../../lib/sync/transport';
+  import IosInstallGuide from '../../lib/ui/IosInstallGuide.svelte';
   import { live, ticker } from '../../lib/ui/live.svelte';
   import { ago, initSync, syncUi } from '../../lib/ui/sync.svelte';
 
@@ -154,6 +155,11 @@
   </section>
 
   <section>
+    <a class="btn" href="/recordatorios">{t('rem.link')}</a>
+  </section>
+  <IosInstallGuide />
+
+  <section>
     <h2>{t('bak.title')}</h2>
     <button onclick={exportData}>{t('bak.export')}</button>
     <p class="hint">{t('bak.import_hint')}</p>
@@ -171,6 +177,7 @@
   label { display: flex; flex-direction: column; gap: 0.25rem; }
   input:not([type='file']) { min-height: var(--tap); font-size: 1rem; padding: 0 0.5rem; }
   summary { min-height: var(--tap); display: flex; align-items: center; }
+  .btn { text-decoration: none; }
   button, .btn { min-height: var(--tap); border-radius: 0.75rem; border: 1px solid var(--muted); background: var(--surface);
     color: var(--text); font-size: 1rem; display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .primary { background: var(--accent); color: #111; border: 0; font-weight: 600; }
