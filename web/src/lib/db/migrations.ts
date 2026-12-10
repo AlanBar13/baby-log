@@ -59,7 +59,9 @@ CREATE TABLE outbox (
   PRIMARY KEY (table_name, row_id)
 ) WITHOUT ROWID;
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-`
+`,
+  // Local-only photos: never synced, outboxed or exported.
+  `CREATE TABLE photos (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL);`
 ];
 
 type Exec = (sql: string, params?: SqlValue[]) => unknown;

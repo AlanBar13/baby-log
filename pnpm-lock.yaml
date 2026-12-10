@@ -17,6 +17,19 @@ importers:
         specifier: ^26.6.11
         version: 26.6.11
 
+  packages/medical-rules:
+    dependencies:
+      '@babylog/schema':
+        specifier: workspace:*
+        version: link:../schema
+    devDependencies:
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
+
   packages/schema:
     dependencies:
       zod:
@@ -32,6 +45,9 @@ importers:
 
   web:
     dependencies:
+      '@babylog/medical-rules':
+        specifier: workspace:*
+        version: link:../packages/medical-rules
       '@babylog/schema':
         specifier: workspace:*
         version: link:../packages/schema

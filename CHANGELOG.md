@@ -1,5 +1,15 @@
 # Changelog
 
+## Fase 3 — Modo bebé: registro rápido
+
+- "¡Ya nació!": formulario con los datos del nacimiento (no acepta fechas futuras) que cambia la app al modo bebé.
+- Inicio del modo bebé: tarjetas de "hace cuánto" (última toma con lado, pañales del día, sueño), cronómetros de Toma y Sueño (un toque inicia, otro termina; la toma alterna el lado) y registros de pañal, temperatura, medicamento, cordón e ictericia con foto local.
+- Deshacer durante 5 s después de cada registro; un solo cronómetro abierto por tipo, aun entre dispositivos.
+- Línea de tiempo "Hoy" por día, filtrable por tipo, con edición de hora, datos y nota, y borrado.
+- Paquete `@babylog/medical-rules`: alerta de fiebre (≥ 38.0 °C en menor de 90 días) y de heces pálidas, con los textos de PLAN §7; banners fijos arriba del inicio.
+- Fotos guardadas en una tabla local de la base (no se sincronizan ni se exportan).
+- Pruebas: umbrales exactos de las alertas y e2e que verifica que una toma se registra en 2 toques.
+
 ## Fase 2 — Servidor, sincronización, emparejamiento y respaldo
 
 - Servidor: SQLite (WAL) con migraciones `goose` y queries `sqlc`; push/pull con LWW por HLC y stream SSE; contrato en PLAN.md §5.1.

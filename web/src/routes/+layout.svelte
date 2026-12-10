@@ -29,10 +29,12 @@
     await initSync();
   }
 
-  const links: [string, MessageKey][] = [
+  const babyLinks: [string, MessageKey][] = [['/', 'nav.home'], ['/hoy', 'nav.today'], ['/ajustes', 'nav.settings']];
+  const pregLinks: [string, MessageKey][] = [
     ['/', 'nav.home'], ['/contracciones', 'nav.contractions'], ['/movimientos', 'nav.movements'],
     ['/citas', 'nav.appointments'], ['/ajustes', 'nav.settings']
   ];
+  const links = $derived(session.value?.baby.birth_at != null ? babyLinks : pregLinks);
   const active = (href: string) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
 </script>
 
@@ -48,8 +50,6 @@
   {@render children()}
 {:else if !session.value}
   <Onboarding done={session.refresh} />
-{:else if session.value.baby.birth_at !== null}
-  <main><p>{t('baby.placeholder')}</p></main>
 {:else}
   {#if syncUi.token && syncUi.status.state === 'unauthorized'}
     <div class="banner" role="alert">
