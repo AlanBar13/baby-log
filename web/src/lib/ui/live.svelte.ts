@@ -7,10 +7,13 @@ export function live<T>(query: (repo: Repo) => Promise<T>, initial: T) {
   $effect(() => {
     let dead = false;
     let off = () => {};
-    const run = (repo: Repo) =>
-      query(repo).then((v) => {
-        if (!dead) { s.value = v; s.ready = true; }
+    let seq = 0;
+    const run = (repo: Repo) => {
+      const mine = ++seq;
+      return query(repo).then((v) => {
+        if (!dead && mine === seq) { s.value = v; s.ready = true; }
       });
+    };
     void getRepo().then((repo) => {
       if (dead) return;
       s.refresh = () => void run(repo);

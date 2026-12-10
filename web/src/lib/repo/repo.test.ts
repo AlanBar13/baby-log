@@ -33,8 +33,10 @@ describe('repo', () => {
     const { repo, db } = await setup();
     await repo.onboard(input);
     const a = await repo.startEvent('contraction', {});
+    await repo.endEvent(a.id);
     clock -= 3_600_000;
     const b = await repo.startEvent('contraction', {});
+    await repo.endEvent(b.id, clock + 1);
     expect((await hlcOf(db, b.id)) > (await hlcOf(db, a.id))).toBe(true);
     const again = await createRepo(db, { now });
     expect(again.deviceId).toBe(repo.deviceId);
@@ -42,6 +44,26 @@ describe('repo', () => {
     const c = await again.startEvent('contraction', {});
     expect((await hlcOf(db, c.id)) > (await hlcOf(db, b.id))).toBe(true);
     clock += 3_600_000;
+  });
+
+  it('startEvent returns the open event of the same type; endOpenEvents closes all', async () => {
+    const { repo } = await setup();
+    await repo.onboard(input);
+    const a = await repo.startEvent('sleep', {});
+    expect((await repo.startEvent('sleep', {})).id).toBe(a.id);
+    expect(await repo.listEvents({ type: 'sleep' })).toHaveLength(1);
+    await repo.endOpenEvents('sleep');
+    expect(await repo.getOpenEvent('sleep')).toBeNull();
+  });
+
+  it('rejects ended_at before started_at', async () => {
+    const { repo } = await setup();
+    await repo.onboard(input);
+    const e = await repo.startEvent('sleep', {}, clock);
+    await expect(repo.endEvent(e.id, clock - 1)).rejects.toThrow();
+    await expect(repo.updateEvent(e.id, { ended_at: clock - 1 })).rejects.toThrow();
+    await expect(repo.updateEvent(e.id, { started_at: clock + 5, ended_at: clock })).rejects.toThrow();
+    await repo.endEvent(e.id, clock);
   });
 
   it('event lifecycle and tombstone', async () => {
@@ -94,7 +116,7 @@ describe('repo', () => {
   it('concurrent starts get distinct hlcs', async () => {
     const { repo, db } = await setup();
     await repo.onboard(input);
-    const [a, b] = await Promise.all([repo.startEvent('contraction', {}), repo.startEvent('contraction', {})]);
+    const [a, b] = await Promise.all([repo.startEvent('contraction', {}), repo.startEvent('fetal_movement_session', { count: 1 })]);
     expect(await hlcOf(db, a.id)).not.toBe(await hlcOf(db, b.id));
   });
 });
@@ -137,6 +159,45 @@ describe('repo review fixes', () => {
     expect(row!.device_id).toBe(repo.deviceId);
     await repo.updateBaby({ id: 'x', deleted: true, name: 'N' } as never);
     expect((await repo.getSession())?.baby.name).toBe('N');
+  });
+
+  it('addEvent validates, stores end/note; listEvents types/since/until; undo stop', async () => {
+    const { repo } = await setup();
+    await repo.onboard(input);
+    await expect(repo.addEvent('fetal_movement_session', { count: 'x' } as never)).rejects.toThrow();
+    const a = await repo.addEvent('fetal_movement_session', { count: 1 }, { startedAt: 1000, endedAt: 2000, note: 'n' });
+    expect(a).toMatchObject({ started_at: 1000, ended_at: 2000, note: 'n' });
+    const b = await repo.addEvent('contraction', {}, { startedAt: 3000 });
+    await repo.addEvent('contraction', {}, { startedAt: 5000 });
+    const both = ['contraction', 'fetal_movement_session'] as const;
+    expect((await repo.listEvents({ types: [...both] })).map((e) => e.started_at)).toEqual([5000, 3000, 1000]);
+    expect((await repo.listEvents({ types: [...both], since: 1000, until: 5000 })).map((e) => e.started_at)).toEqual([3000, 1000]);
+    expect(await repo.listEvents({ type: 'contraction', limit: 1 })).toHaveLength(1);
+    await repo.endEvent(b.id, 4000);
+    expect(await repo.getOpenEvent('contraction')).not.toBeNull(); // the 5000 one
+    await repo.updateEvent(b.id, { ended_at: null, note: 'x' });
+    expect((await repo.listEvents({ type: 'contraction', since: 3000, until: 3001 }))[0]).toMatchObject({ ended_at: null, note: 'x' });
+  });
+
+  it('recordBirth sets birth fields', async () => {
+    const { repo } = await setup();
+    await repo.onboard(input);
+    await repo.recordBirth({ birth_at: 1234, birth_weight_g: 3200, apgar_1: 8, blood_type: 'O+' });
+    expect((await repo.getSession())?.baby).toMatchObject({ birth_at: 1234, birth_weight_g: 3200, apgar_1: 8, blood_type: 'O+' });
+  });
+
+  it('photos round-trip and stay out of sync/export', async () => {
+    const { repo, db } = await setup();
+    await repo.onboard(input);
+    const bytes = new Uint8Array([0, 1, 2, 255, 128]);
+    const pid = await repo.savePhoto(new Blob([bytes], { type: 'image/jpeg' }));
+    const got = await repo.getPhoto(pid);
+    expect(got?.type).toBe('image/jpeg');
+    expect(new Uint8Array(await got!.arrayBuffer())).toEqual(bytes);
+    expect(await outbox(db)).toBe(3);
+    expect(JSON.stringify(await repo.exportAll())).not.toContain(pid);
+    await repo.deletePhoto(pid);
+    expect(await repo.getPhoto(pid)).toBeNull();
   });
 
   it('listener calling getSession during onboard notification sees the session', async () => {

@@ -53,6 +53,13 @@ const eventBase = SyncColumns.extend({
 export const Event = z.discriminatedUnion("type", [
   eventBase.extend({ type: z.literal("contraction"), data: eventDataSchemas.contraction }),
   eventBase.extend({ type: z.literal("fetal_movement_session"), data: eventDataSchemas.fetal_movement_session }),
+  eventBase.extend({ type: z.literal("feeding"), data: eventDataSchemas.feeding }),
+  eventBase.extend({ type: z.literal("diaper"), data: eventDataSchemas.diaper }),
+  eventBase.extend({ type: z.literal("sleep"), data: eventDataSchemas.sleep }),
+  eventBase.extend({ type: z.literal("temperature"), data: eventDataSchemas.temperature }),
+  eventBase.extend({ type: z.literal("medication"), data: eventDataSchemas.medication }),
+  eventBase.extend({ type: z.literal("umbilical"), data: eventDataSchemas.umbilical }),
+  eventBase.extend({ type: z.literal("jaundice_check"), data: eventDataSchemas.jaundice_check }),
 ]);
 export type Event = z.infer<typeof Event>;
 

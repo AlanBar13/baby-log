@@ -209,7 +209,7 @@ describe('engine', () => {
     await syncB.syncNow();
     await b.repo.completeJoin({ newMember: { display_name: 'B', role: 'parent', color: '#112233' } });
     const snap = server.snapshot();
-    for (let i = 0; i < 3; i++) await a.repo.startEvent('contraction', {});
+    for (let i = 0; i < 3; i++) await a.repo.addEvent('contraction', {});
     await syncA.syncNow();
     server.restore(snap);
     await syncA.syncNow();

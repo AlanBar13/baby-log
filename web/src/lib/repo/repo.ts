@@ -8,6 +8,7 @@ import { fromWire, toWire, type ExportFile, type WireRow } from '../sync/wire';
 type Fields = Record<string, unknown>;
 type BabyPatch = Partial<Omit<Baby, 'id' | 'household_id' | 'hlc' | 'device_id' | 'deleted' | 'server_seq'>>;
 type Question = Appointment['questions'][number];
+export type BirthInput = Omit<BabyPatch, 'birth_at'> & { birth_at: number };
 interface Session { household: Household; member: Member; baby: Baby }
 
 export interface Repo {
@@ -23,10 +24,20 @@ export interface Repo {
   updateBaby(patch: BabyPatch): Promise<void>;
   startEvent<T extends EventType>(type: T, data: EventData<T>, startedAt?: number): Promise<Event>;
   endEvent(id: string, endedAt?: number): Promise<void>;
+  /** Ends every open event of `type` (cross-device duplicates included). */
+  endOpenEvents(type: EventType, endedAt?: number): Promise<void>;
   updateEvent(id: string, patch: { started_at?: number; ended_at?: number | null; data?: unknown; note?: string | null }): Promise<void>;
   deleteEvent(id: string): Promise<void>;
   getOpenEvent(type: EventType): Promise<Event | null>;
-  listEvents(q: { type: EventType; since?: number; limit?: number }): Promise<Event[]>;
+  /** Point/completed events (diaper, feeding, temperature...). */
+  addEvent<T extends EventType>(type: T, data: EventData<T>, opts?: { startedAt?: number; endedAt?: number | null; note?: string | null }): Promise<Event>;
+  /** `type` or `types` (any of); `since` <= started_at < `until`; newest first. */
+  listEvents(q: { type?: EventType; types?: EventType[]; since?: number; until?: number; limit?: number }): Promise<Event[]>;
+  recordBirth(input: BirthInput): Promise<void>;
+  /** Photos are local-only (not synced, not exported): no HLC/outbox. */
+  savePhoto(blob: Blob): Promise<string>;
+  getPhoto(id: string): Promise<Blob | null>;
+  deletePhoto(id: string): Promise<void>;
   createAppointment(input: {
     kind: Appointment['kind']; scheduled_at: number; doctor?: string | null; location?: string | null; questions?: string[];
   }): Promise<Appointment>;
@@ -163,6 +174,12 @@ export async function createRepo(db: Db, opts: { now?: () => number } = {}): Pro
   };
   const pick = (table: string, p: Fields): Fields =>
     Object.fromEntries(Object.entries(p).filter(([k]) => EDITABLE[table]!.includes(k)));
+  const checkRange = (cur: Fields, p: Fields): Fields => {
+    const start = (p.started_at ?? cur.started_at) as number;
+    const end = ('ended_at' in p ? p.ended_at : cur.ended_at) as number | null | undefined;
+    if (end != null && end < start) throw new Error('ended_at before started_at');
+    return p;
+  };
   const change = (table: TableName, rowId: string, patch: Fields | ((cur: Fields) => Fields), tombstone = false) =>
     serial(async () => {
       const cur = await getOne<Fields>(table, rowId);
@@ -250,24 +267,59 @@ export async function createRepo(db: Db, opts: { now?: () => number } = {}): Pro
 
     startEvent: <T extends EventType>(type: T, data: EventData<T>, startedAt?: number) =>
       serial(async () => {
-        const row = newEventRow(type, parseEventData(type, data), startedAt ?? now());
+        const parsed = parseEventData(type, data);
+        // A double tap must not create a second open timer: return the existing one.
+        const open = (await select<Event>('events', 'type = ? AND ended_at IS NULL', [type], 'ORDER BY started_at DESC LIMIT 1'))[0];
+        if (open) return open as Event;
+        const row = newEventRow(type, parsed, startedAt ?? now());
         return (await write([{ table: 'events', row }]))[0] as Event;
       }),
-    endEvent: (rowId, endedAt) => change('events', rowId, { ended_at: endedAt ?? now() }),
+    endEvent: (rowId, endedAt) => change('events', rowId, (cur) => checkRange(cur, { ended_at: endedAt ?? now() })),
+    endOpenEvents: (type, endedAt) =>
+      serial(async () => {
+        const open = await select<Fields & { started_at: number }>('events', 'type = ? AND ended_at IS NULL', [type]);
+        const end = endedAt ?? now();
+        if (open.length) await write(open.map((row) => ({ table: 'events' as const, row: { ...row, ended_at: Math.max(end, row.started_at) } })));
+      }),
     updateEvent: (rowId, patch) =>
       change('events', rowId, (cur) => {
         const p: Fields = { ...patch };
         if ('data' in p) p.data = parseEventData(cur.type as EventType, p.data);
-        return p;
+        return checkRange(cur, p);
       }),
     deleteEvent: (rowId) => change('events', rowId, {}, true),
     async getOpenEvent(type) {
       return (await select<Event>('events', 'type = ? AND ended_at IS NULL', [type], 'ORDER BY started_at DESC LIMIT 1'))[0] ?? null;
     },
-    listEvents: ({ type, since, limit }) => {
+    addEvent: (type, data, o = {}) =>
+      serial(async () => {
+        const row = { ...newEventRow(type, parseEventData(type, data), o.startedAt ?? now()), ended_at: o.endedAt ?? null, note: o.note ?? null };
+        return (await write([{ table: 'events', row }]))[0] as Event;
+      }),
+    listEvents: ({ type, types, since, until, limit }) => {
       if (limit !== undefined && !(Number.isSafeInteger(limit) && limit > 0)) return Promise.reject(new Error('invalid limit'));
-      return select<Event>('events', ['type = ?', ...(since === undefined ? [] : ['started_at >= ?'])].join(' AND '), [type, ...(since === undefined ? [] : [since]), ...(limit === undefined ? [] : [limit])], 'ORDER BY started_at DESC' + (limit === undefined ? '' : ' LIMIT ?'));
+      const ts = types ?? (type ? [type] : []);
+      const where: string[] = [];
+      const params: SqlValue[] = [];
+      if (ts.length) { where.push(`type IN (${ts.map(() => '?').join(',')})`); params.push(...ts); }
+      if (since !== undefined) { where.push('started_at >= ?'); params.push(since); }
+      if (until !== undefined) { where.push('started_at < ?'); params.push(until); }
+      if (limit !== undefined) params.push(limit);
+      return select<Event>('events', where.join(' AND '), params, 'ORDER BY started_at DESC' + (limit === undefined ? '' : ' LIMIT ?'));
     },
+    recordBirth: (i) => change('babies', needIds().baby_id, i),
+
+    // Photos stay on this device (not synced/exported), so no HLC or outbox.
+    savePhoto: async (blob) => {
+      const pid = uuidv7(now());
+      await db.exec('INSERT INTO photos (id, created_at, mime, data) VALUES (?, ?, ?, ?)', [pid, now(), blob.type, new Uint8Array(await blob.arrayBuffer())]);
+      return pid;
+    },
+    async getPhoto(pid) {
+      const r = (await db.query<{ mime: string; data: Uint8Array }>('SELECT mime, data FROM photos WHERE id = ?', [pid]))[0];
+      return r ? new Blob([r.data as BlobPart], { type: r.mime }) : null;
+    },
+    deletePhoto: (pid) => db.exec('DELETE FROM photos WHERE id = ?', [pid]),
 
     createAppointment: (i) =>
       serial(async () => {
