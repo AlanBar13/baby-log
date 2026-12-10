@@ -15,6 +15,8 @@ export const messages = {
   'common.close': 'Cerrar',
   'banner.not_persistent':
     'Este navegador no puede guardar tus datos: se perderán al cerrar. Actualiza tu navegador o, si la app está abierta en otra pestaña, ciérrala y recarga.',
+  'db.released': 'Baby Log está abierto en otra ventana.',
+  'db.use_here': 'Usar aquí',
   'nav.home': 'Inicio',
   'nav.contractions': 'Contracciones',
   'nav.movements': 'Movimientos',

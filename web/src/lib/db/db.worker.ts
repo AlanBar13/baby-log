@@ -4,7 +4,7 @@ import { migrateDb, run, select, tx } from './ops';
 import type { Row, SqlValue, Stmt } from './types';
 
 export type Req =
-  | { id: number; op: 'open' }
+  | { id: number; op: 'open' | 'close' }
   | { id: number; op: 'query' | 'exec'; sql: string; params?: SqlValue[] }
   | { id: number; op: 'tx'; stmts: Stmt[] };
 export type Res =
@@ -46,7 +46,8 @@ self.onmessage = async (ev: MessageEvent<Req>) => {
       (self as DedicatedWorkerGlobalScope).postMessage({ id: m.id, ok: true, persistent } satisfies Res);
       return;
     }
-    if (m.op === 'query') rows = select(db, m.sql, m.params);
+    if (m.op === 'close') db.close();
+    else if (m.op === 'query') rows = select(db, m.sql, m.params);
     else if (m.op === 'exec') run(db, m.sql, m.params);
     else if (m.op === 'tx') tx(db, m.stmts);
     (self as DedicatedWorkerGlobalScope).postMessage({ id: m.id, ok: true, rows } satisfies Res);

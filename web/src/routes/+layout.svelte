@@ -14,8 +14,10 @@
   const session = live((r) => r.getSession(), null);
   let persistent = $state(true);
   let failed = $state(false);
+  let released = $state(false);
 
   onMount(async () => {
+    window.addEventListener('babylog-db-released', () => (released = true));
     getRepo().then((r) => (persistent = r.persistent), () => (failed = true));
     const { registerSW } = await import('virtual:pwa-register');
     registerSW({ immediate: true });
@@ -50,6 +52,12 @@
   const active = (href: string) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
 </script>
 
+{#if released}
+  <main>
+    <p role="status">{t('db.released')}</p>
+    <button onclick={() => location.reload()}>{t('db.use_here')}</button>
+  </main>
+{:else}
 {#if !persistent}
   <div class="banner" role="alert">{t('banner.not_persistent')}</div>
 {/if}
@@ -83,6 +91,7 @@
       <a {href} aria-current={active(href) ? 'page' : undefined}>{t(key)}</a>
     {/each}
   </nav>
+{/if}
 {/if}
 
 <style>

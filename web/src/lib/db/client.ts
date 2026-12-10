@@ -40,6 +40,22 @@ async function create(): Promise<Db> {
       worker.postMessage({ ...req, id });
     });
 
+  // The newest window owns the OPFS pool: announce ourselves, release when another window does.
+  if (typeof BroadcastChannel !== 'undefined') {
+    const channel = new BroadcastChannel('babylog-db');
+    channel.onmessage = async (ev) => {
+      if (ev.data !== 'take') return;
+      channel.close();
+      await call({ op: 'close' }).catch(() => {}); // queued after in-flight writes
+      broken = new Error('database released to another window');
+      for (const p of pending.values()) p.reject(broken);
+      pending.clear();
+      worker.terminate();
+      globalThis.dispatchEvent(new Event('babylog-db-released'));
+    };
+    channel.postMessage('take');
+  }
+
   let persistent: boolean | undefined;
   try {
     persistent = (await call({ op: 'open' })).persistent;
