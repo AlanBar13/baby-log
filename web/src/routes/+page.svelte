@@ -5,6 +5,7 @@
   import { goto } from '$app/navigation';
   import BabyHome from '../lib/ui/BabyHome.svelte';
   import ContractionButton from '../lib/ui/ContractionButton.svelte';
+  import Icon from '../lib/ui/Icon.svelte';
 
   const session = live((r) => r.getSession(), null);
   const clock = ticker();
@@ -24,18 +25,19 @@
 {:else if session.value?.baby.birth_at != null}
   <BabyHome />
 {:else}
-  <h1>{heading}</h1>
+  <h1 class="heading">{heading}</h1>
   <ContractionButton />
   <ul class="links">
-    <li><a href="/contracciones">{t('nav.contractions')}</a></li>
-    <li><a href="/movimientos">{t('nav.movements')}</a></li>
-    <li><a href="/citas">{t('nav.appointments')}</a></li>
+    <li><a class="glass card" href="/contracciones"><Icon name="list" />{t('nav.contractions')}</a></li>
+    <li><a class="glass card" href="/movimientos"><Icon name="footprints" />{t('nav.movements')}</a></li>
+    <li><a class="glass card" href="/citas"><Icon name="calendar" />{t('nav.appointments')}</a></li>
   </ul>
   <button class="born" onclick={() => goto('/nacimiento')}>{t('birth.cta')}</button>
 {/if}
 
 <style>
-  .born { width: 100%; min-height: 4rem; border: 0; border-radius: 1rem; background: var(--accent); color: #111; font-size: 1.3rem; font-weight: 700; }
-  .links { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
-  .links a { display: flex; align-items: center; padding: 0 1rem; background: var(--surface); color: var(--text); border-radius: 0.75rem; text-decoration: none; }
+  .heading { font-size: var(--text-display); font-weight: var(--weight-bold); line-height: 1.15; text-align: center; margin: var(--space-4) 0; }
+  .born { display: flex; margin: var(--space-5) auto 0; padding: 0 var(--space-5); border: 0; background: var(--color-celebrate); color: var(--color-text); font-size: var(--text-lg); font-weight: var(--weight-bold); }
+  .links { list-style: none; padding: 0; display: grid; gap: var(--space-3); margin: var(--space-4) 0 0; }
+  .links a { display: flex; align-items: center; gap: var(--space-3); min-height: var(--tap-min); color: var(--color-text); text-decoration: none; font-weight: var(--weight-medium); }
 </style>

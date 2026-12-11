@@ -8,7 +8,7 @@
 </script>
 
 {#if ios && !standalone}
-  <section>
+  <section class="glass card">
     <h2>{t('ios.title')}</h2>
     <p>{t('ios.intro')}</p>
     <ol>
@@ -21,7 +21,7 @@
 {/if}
 
 <style>
-  section { margin-top: 2rem; padding: 1rem; border-radius: 0.75rem; background: var(--surface); }
-  h2, p { margin: 0 0 0.5rem; }
+  section { margin-top: var(--space-5); }
+  h2, p { margin: 0 0 var(--space-2); }
   li { margin-bottom: 0.25rem; }
 </style>

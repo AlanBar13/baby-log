@@ -5,6 +5,7 @@
   import { describe, eventAlert } from '../../lib/baby/format';
   import { fmtDuration, fmtTime, toLocalInput } from '../../lib/pregnancy/format';
   import { live } from '../../lib/ui/live.svelte';
+  import Icon, { type IconName } from '../../lib/ui/Icon.svelte';
   import Photo from '../../lib/ui/Photo.svelte';
   import Sheet from '../../lib/ui/Sheet.svelte';
 
@@ -106,6 +107,7 @@
     }
   }
 
+  const ICONS: Partial<Record<EventType, IconName>> = { feeding: 'bottle', diaper: 'diaper', sleep: 'moon', temperature: 'thermometer', medication: 'dropper' };
   const hasEnd = (type: EventType) => type === 'feeding' || type === 'sleep';
   const title = (type: EventType) => t(`tl.f_${type}` as 'tl.f_feeding');
 </script>
@@ -130,8 +132,9 @@
     {#each shown as e (e.id)}
       {@const alert = eventAlert(e, birthAt)}
       <li>
-        <button onclick={() => edit(e)} aria-label={`${t('tl.edit')}: ${title(e.type)} ${fmtTime(e.started_at)}`}>
+        <button class="glass" onclick={() => edit(e)} aria-label={`${t('tl.edit')}: ${title(e.type)} ${fmtTime(e.started_at)}`}>
           <span class="time">{fmtTime(e.started_at)}</span>
+          <span class="badge-ico" style:--cat={ICONS[e.type] ? `var(--color-${e.type})` : 'var(--color-text-muted)'}><Icon name={ICONS[e.type] ?? 'more'} size={24} /></span>
           <span class="body">
             <strong>{title(e.type)}</strong>
             <span>
@@ -204,15 +207,14 @@
 </Sheet>
 
 <style>
-  .days { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+  .days { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
   .days span { text-align: center; text-transform: capitalize; }
-  .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
-  .chips button[aria-pressed='true'] { background: var(--accent); color: #111; }
-  .list { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
-  .list button { width: 100%; display: flex; align-items: center; gap: 0.75rem; text-align: left; padding: 0.5rem 0.75rem; border: 0; border-radius: 0.75rem;
-    background: var(--surface); color: var(--text); font-size: 1rem; }
-  .time { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+  .list { list-style: none; padding: 0; display: grid; gap: var(--space-2); }
+  .list button { width: 100%; justify-content: flex-start; gap: var(--space-3); text-align: left; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); }
+  .time { font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
+  .badge-ico { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--cat); color: var(--cat); }
   .body { display: grid; flex: 1; }
-  .badge { justify-self: start; background: #b91c1c; color: #fff; border-radius: 0.5rem; padding: 0 0.5rem; font-size: 0.85rem; font-weight: 600; }
-  .danger { margin-top: 0.5rem; }
+  .badge { justify-self: start; background: var(--color-danger-soft); color: var(--color-danger); border-radius: var(--radius-sm); padding: 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-bold); }
+  .danger { margin-top: var(--space-2); }
 </style>

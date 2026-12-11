@@ -49,7 +49,7 @@
 </script>
 
 <h1>{t('birth.title')}</h1>
-<form onsubmit={save}>
+<form class="glass card" onsubmit={save}>
   <label>{t('birth.at')} <input type="datetime-local" bind:value={birthAt} max={toLocalInput(Date.now())} required /></label>
   <label>{t('birth.name')}
     <input value={nameEdit ?? session.value?.baby.name ?? ''} oninput={(e) => (nameEdit = e.currentTarget.value)} />
@@ -74,12 +74,12 @@
     </select>
   </label>
   <label>{t('birth.notes')} <textarea bind:value={notes}></textarea></label>
-  {#if err}<p role="alert">{err}</p>{/if}
+  {#if err}<p role="alert" class="msg">{err}</p>{/if}
   <button class="primary">{t('birth.submit')}</button>
 </form>
 
 <style>
-  label { display: grid; gap: 0.25rem; margin-block: 0.75rem; }
-  input, select, textarea { min-height: var(--tap); font-size: 1rem; box-sizing: border-box; }
-  .primary { width: 100%; min-height: var(--tap); font-size: 1.1rem; }
+  label { display: grid; gap: var(--space-1); margin-block: var(--space-3); }
+  .msg { color: var(--color-danger); font-weight: var(--weight-bold); }
+  .primary { width: 100%; font-size: var(--text-lg); }
 </style>

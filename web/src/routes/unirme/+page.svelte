@@ -94,7 +94,7 @@
 <main>
   <h1>{t('join.title')}</h1>
   {#if step === 'code'}
-    <form onsubmit={join}>
+    <form class="glass card" onsubmit={join}>
       <label>{t('join.code')}
         <input class="code" bind:value={code} maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" />
       </label>
@@ -118,7 +118,7 @@
         <button class="big" disabled={busy} onclick={() => (isNew = true)}>{t('join.someone_new')}</button>
       </div>
     {:else}
-      <form onsubmit={(e) => { e.preventDefault(); void finish({ newMember: { display_name: name.trim(), role, color } }); }}>
+      <form class="glass card" onsubmit={(e) => { e.preventDefault(); void finish({ newMember: { display_name: name.trim(), role, color } }); }}>
         <label>{t('onb.member')} <input bind:value={name} required /></label>
         <fieldset>
           <legend>{t('onb.role')}</legend>
@@ -141,22 +141,17 @@
 </main>
 
 <style>
-  main { max-width: 40rem; margin: 0 auto; padding: 1rem 1rem 6rem; }
-  form, .list { display: flex; flex-direction: column; gap: 1rem; }
-  label { display: flex; flex-direction: column; gap: 0.25rem; }
-  .opt { flex-direction: row; align-items: center; min-height: var(--tap); gap: 0.5rem; }
-  input:not([type='radio']) { min-height: var(--tap); font-size: 1rem; padding: 0 0.5rem; }
-  input[type='radio'] { width: 1.5rem; height: 1.5rem; }
-  .code { font-size: 1.75rem; letter-spacing: 0.2em; text-transform: uppercase; text-align: center; }
-  fieldset { border: 1px solid var(--muted); border-radius: 0.5rem; }
-  .colors { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-  .sw { width: var(--tap); height: var(--tap); border-radius: 50%; border: 3px solid transparent; }
-  .sw.sel { border-color: var(--text); }
-  .primary { background: var(--accent); color: #111; border: 0; border-radius: 0.75rem; font-size: 1.2rem; font-weight: 600; min-height: var(--tap); }
-  .big { display: flex; align-items: center; gap: 1rem; min-height: 4rem; font-size: 1.25rem; border-radius: 0.75rem;
-    border: 1px solid var(--muted); background: var(--surface); color: var(--text); padding: 0 1rem; }
+  main { max-width: 40rem; margin: 0 auto; padding: var(--space-4) var(--space-4) calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--space-6)); }
+  form, .list { display: flex; flex-direction: column; gap: var(--space-4); }
+  label { display: flex; flex-direction: column; gap: var(--space-1); }
+  .opt { flex-direction: row; align-items: center; min-height: var(--tap-min); gap: var(--space-2); }
+  .code { font-size: var(--text-xl); letter-spacing: 0.2em; text-transform: uppercase; text-align: center; }
+  .colors { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .sw { width: var(--tap-min); height: var(--tap-min); padding: 0; border-radius: 50%; border: 3px solid transparent; }
+  .sw.sel { border-color: var(--color-text); }
+  .big { justify-content: flex-start; gap: var(--space-4); min-height: 4rem; font-size: var(--text-lg); border-radius: var(--radius-md); }
   .dot { width: 1.5rem; height: 1.5rem; border-radius: 50%; flex: none; }
-  .hint { color: var(--muted); margin: 0; }
-  .err { color: var(--warn); font-weight: 600; min-height: 1.5rem; }
-  .back { display: inline-flex; align-items: center; margin-top: 1rem; color: var(--text); }
+  .hint { margin: 0; }
+  .err { color: var(--color-danger); font-weight: var(--weight-bold); min-height: 1.5rem; }
+  .back { display: inline-flex; align-items: center; margin-top: var(--space-4); }
 </style>

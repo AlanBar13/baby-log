@@ -84,7 +84,7 @@
 {:else}
   <ul class="list">
     {#each data.value.reminders as r (r.id)}
-      <li>
+      <li class="glass card">
         <div>
           <strong>{t(`rem.kind_${r.kind}`)}</strong><br />
           {desc(r)}<br />
@@ -97,7 +97,7 @@
   </ul>
 {/if}
 
-<form onsubmit={create}>
+<form class="glass card" onsubmit={create}>
   <h2>{t('rem.new')}</h2>
   <label>{t('rem.kind')}
     <select bind:value={kind}>
@@ -121,7 +121,7 @@
 </form>
 
 {#if syncUi.token}
-  <section>
+  <section class="glass card">
     <h2>{t('rem.push.title')}</h2>
     <p role="status" aria-live="polite">{t(`rem.push.${push}`)}</p>
     {#if push === 'inactive'}
@@ -137,19 +137,12 @@
 <IosInstallGuide />
 
 <style>
-  .hint { color: var(--muted); }
-  form, section { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 2rem; }
-  section :is(h2, p) { margin: 0; }
-  label { display: flex; flex-direction: column; gap: 0.25rem; }
-  input:not([type='checkbox']), select { min-height: var(--tap); font-size: 1rem; padding: 0 0.5rem; }
-  button { min-height: var(--tap); border-radius: 0.75rem; border: 1px solid var(--muted); background: var(--surface);
-    color: var(--text); font-size: 1rem; cursor: pointer; }
-  .primary { background: var(--accent); color: #111; border: 0; font-weight: 600; }
-  .list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-  li { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 1rem; background: var(--surface); border-radius: 0.75rem; }
+  form, section { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-5); }
+  section :is(h2, p), form h2 { margin: 0; }
+  label { display: flex; flex-direction: column; gap: var(--space-1); }
+  .list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); margin: 0; }
+  li { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-2); }
   li > div { flex: 1; }
-  .check { flex-direction: row; align-items: center; min-height: var(--tap); }
-  .check input { width: 1.5rem; height: 1.5rem; }
-  li button { padding: 0 1rem; }
-  .msg { color: var(--warn); font-weight: 600; }
+  .check { flex-direction: row; align-items: center; min-height: var(--tap-min); }
+  .msg { color: var(--color-danger); font-weight: var(--weight-bold); }
 </style>

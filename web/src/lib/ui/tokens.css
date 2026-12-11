@@ -1,0 +1,118 @@
+/*
+ * Design tokens (docs/design/). Light = pastel glass; dark = "modo noche" (05-modo-noche).
+ * light-dark() follows color-scheme: system preference by default, or forced with
+ * [data-theme='light' | 'dark'] on any ancestor.
+ * Contrast targets: text ≥ 4.5:1 and icons/borders of controls ≥ 3:1 over the glass surface.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* --- color: base --- */
+  --color-bg: light-dark(#eef0f4, #0d1120);
+  --color-text: light-dark(#1f2330, #f3e7d7);
+  --color-text-muted: light-dark(#4f5666, #b9ad98);
+  --color-accent: light-dark(#166850, #e8b07a); /* text/icons: mint by day, amber by night */
+  --color-on-accent: light-dark(#ffffff, #241708); /* text on solid accent (.primary) */
+  --color-control-border: light-dark(#7d8494, rgb(255 255 255 / 0.35)); /* inputs: ≥ 3:1 */
+  --color-accent-soft: light-dark(#c6ecdf, rgb(232 176 122 / 0.18)); /* fills behind dark/cream text */
+  --color-on-accent-soft: light-dark(#0f3d30, #f3e7d7);
+  --color-celebrate: light-dark(#e6d6f2, rgb(190 160 230 / 0.2)); /* "¡Ya nació!" */
+  --color-danger: light-dark(#b42318, #ff8a7a);
+  --color-danger-soft: light-dark(#fde3df, rgb(255 138 122 / 0.16));
+  --color-focus: light-dark(#166850, #e8b07a);
+
+  /* --- color: event categories (rings/icons, timeline) --- */
+  --color-feeding: light-dark(#c2622f, #f0a679);
+  --color-diaper: light-dark(#23866a, #7fd3b6);
+  --color-sleep: light-dark(#6f55b8, #b9a5ee);
+  --color-medication: light-dark(#2f6fb8, #8dbcf0);
+  --color-temperature: light-dark(#b8456a, #f09bb6);
+
+  /* --- background blobs (pastel by day, dim by night) --- */
+  --blob-1: light-dark(#cbbcec, #2a2448); /* lilac */
+  --blob-2: light-dark(#b7e7d5, #16302f); /* mint */
+  --blob-3: light-dark(#f6cfb7, #33241f); /* peach */
+  --blob-4: light-dark(#bcdaf1, #172a3d); /* sky */
+
+  /* --- glass --- */
+  --glass-bg: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.06));
+  --glass-bg-solid: light-dark(#f7f8fb, #1b2030); /* no backdrop-filter / reduced transparency */
+  --glass-border: light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.1));
+  --glass-blur: 16px; /* keep low: cost scales with radius × area */
+  /* light-dark() only accepts colors, so only the color part switches */
+  --glass-shadow: 0 8px 24px light-dark(rgb(31 35 48 / 0.08), rgb(0 0 0 / 0.35));
+  --icon-glow: drop-shadow(0 0 6px light-dark(transparent, rgb(232 176 122 / 0.45)));
+
+  /* --- radius --- */
+  --radius-sm: 12px;
+  --radius-md: 20px; /* cards */
+  --radius-lg: 24px; /* big buttons */
+  --radius-pill: 999px;
+
+  /* --- spacing (4px grid) --- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* --- typography (system fonts only) --- */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-num: ui-rounded, var(--font-sans); /* timers, big numbers */
+  --text-xs: 0.8125rem; /* 13px: tab labels, minimum size */
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.5rem;
+  --text-display: 2.25rem;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-bold: 700;
+  --leading: 1.4;
+
+  /* --- sizing --- */
+  --tap-min: 48px;
+  --tabbar-h: 64px;
+  --big-button-h: 9rem;
+
+  /* --- motion --- */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 120ms;
+}
+
+[data-theme='light'] { color-scheme: light; }
+[data-theme='dark'] { color-scheme: dark; }
+
+/* Shared glass surface; components add shape and spacing. */
+.glass {
+  background: var(--glass-bg-solid);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .glass {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: var(--glass-bg-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* Page backdrop: pastel blobs as static gradients (no images, no blur filter). */
+.app-bg {
+  background:
+    radial-gradient(40vmax 40vmax at 0% 10%, var(--blob-1), transparent 70%),
+    radial-gradient(45vmax 45vmax at 100% 5%, var(--blob-2), transparent 70%),
+    radial-gradient(40vmax 40vmax at 100% 55%, var(--blob-3), transparent 70%),
+    radial-gradient(40vmax 40vmax at 0% 70%, var(--blob-2), transparent 70%),
+    radial-gradient(45vmax 45vmax at 95% 95%, var(--blob-4), transparent 70%),
+    radial-gradient(40vmax 40vmax at 10% 100%, var(--blob-3), transparent 70%),
+    var(--color-bg);
+  background-attachment: fixed;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  line-height: var(--leading);
+}

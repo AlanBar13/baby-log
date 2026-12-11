@@ -411,3 +411,17 @@ Gestor JS: **pnpm workspaces**. Comandos raíz: `make dev`, `make test`, `make b
 2. **Nombre** del proyecto.
 3. ~~**Fallback de almacenamiento** si OPFS falla en algún navegador objetivo.~~ **Decidido (Fase 1):** VFS `opfs-sahpool`; si no hay OPFS, la app abre en memoria y muestra un aviso de que no se guardará nada. Sin segundo almacenamiento.
 4. **Cifrado de extremo a extremo** de los datos en el servidor (deseable para una versión hospedada; no es necesario para el self-hosting de la v1).
+
+## Diseño visual
+
+Las imágenes en `docs/design/` son **referencia de estilo**, no diseño pixel-perfect
+(se generaron con IA y el texto puede venir deformado).
+
+- Estilo: glassmorphism (tarjetas translúcidas con blur, bordes de 1px, fondos con gradientes pastel).
+- Antes de construir pantallas, extrae los **design tokens** (colores, radios, sombras, blur,
+  tipografía, espaciado) a `web/src/lib/ui/tokens.css` y presenta una página
+  `/dev/estilos` con los componentes base para revisión.
+- Prioridad sobre la imagen: legibilidad (contraste WCAG AA), objetivos táctiles ≥ 48 px
+  y rendimiento (`backdrop-filter` con moderación; fallback sólido si no hay soporte).
+- Modo noche según `05-modo-noche.png`.
+- Si una imagen contradice el plan (por ejemplo, botones distintos), gana el plan; avísame.

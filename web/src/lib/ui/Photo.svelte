@@ -17,5 +17,5 @@
 {#if url}<img src={url} alt={t('tl.thumb')} />{/if}
 
 <style>
-  img { width: 3rem; height: 3rem; object-fit: cover; border-radius: 0.5rem; }
+  img { width: 3rem; height: 3rem; object-fit: cover; border-radius: var(--radius-sm); }
 </style>
