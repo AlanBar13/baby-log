@@ -14,15 +14,15 @@
   }
 </script>
 
-<button class="big" class:on={!!open.value} onclick={toggle}>
+<button class="big glass" class:on={!!open.value} onclick={toggle}>
   <span>{open.value ? t('ctr.stop') : t('ctr.start')}</span>
   <span class="clock" aria-live="polite" role="timer">{open.value ? fmtDuration(clock.now - open.value.started_at) : '00:00'}</span>
 </button>
 
 <style>
-  .big { width: 100%; min-height: 9rem; border: 0; border-radius: 1rem; background: var(--surface); color: var(--text);
-    font-size: 1.4rem; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem;
-    outline: 3px solid var(--accent); }
-  .big.on { background: var(--accent); color: #111; }
-  .clock { font-size: 2.5rem; font-variant-numeric: tabular-nums; }
+  .big { width: 100%; min-height: var(--big-button-h); padding: var(--space-4); border-radius: var(--radius-lg); color: var(--color-text);
+    font-size: var(--text-xl); font-weight: var(--weight-bold); flex-direction: column; gap: var(--space-2); }
+  .big.on { background: var(--color-accent-soft); color: var(--color-on-accent-soft);
+    box-shadow: inset 0 0 0 2px var(--color-accent), var(--glass-shadow); }
+  .clock { font-family: var(--font-num); font-size: var(--text-display); font-variant-numeric: tabular-nums; }
 </style>

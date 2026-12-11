@@ -20,15 +20,15 @@
 </dialog>
 
 <style>
-  dialog { width: min(100% - 1rem, 36rem); margin: auto auto 0.5rem; border: 0; border-radius: 1rem; padding: 1rem; background: var(--surface); color: var(--text); max-height: 90vh; }
-  dialog::backdrop { background: rgb(0 0 0 / 0.6); }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-  h2 { margin: 0; font-size: 1.2rem; }
-  dialog :global(label) { display: grid; gap: 0.25rem; margin-block: 0.75rem; }
-  dialog :global(input), dialog :global(select), dialog :global(textarea) { min-height: var(--tap); font-size: 1rem; box-sizing: border-box; }
-  dialog :global(.opts) { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block: 0.75rem; }
-  dialog :global(.opts button) { flex: 1; min-height: 4rem; font-size: 1.1rem; }
-  dialog :global(.opts.chips button) { min-height: var(--tap); font-size: 1rem; }
-  dialog :global(button[aria-pressed='true']) { background: var(--accent); color: #111; }
-  dialog :global(.primary) { width: 100%; min-height: var(--tap); }
+  dialog { width: min(100% - 1rem, 36rem); margin: auto auto var(--space-2); padding: var(--space-4); box-sizing: border-box;
+    background: var(--glass-bg-solid); color: var(--color-text); border: 1px solid var(--glass-border);
+    border-radius: var(--radius-lg); box-shadow: var(--glass-shadow); max-height: 90vh; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+  header { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); }
+  h2 { margin: 0; }
+  dialog :global(label) { display: grid; gap: var(--space-1); margin-block: var(--space-3); }
+  dialog :global(.opts) { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-3); }
+  dialog :global(.opts button) { flex: 1; min-height: 4rem; font-size: var(--text-lg); border-radius: var(--radius-md); }
+  dialog :global(.opts.chips button) { min-height: var(--tap-min); font-size: var(--text-md); border-radius: var(--radius-pill); }
+  dialog :global(.primary) { width: 100%; }
 </style>

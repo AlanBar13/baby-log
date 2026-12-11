@@ -46,8 +46,9 @@
   <p>{t('apt.not_found')}</p>
 {:else}
   <h1>{fmtDateTime(apt.scheduled_at)}</h1>
-  <p>{apt.doctor ?? ''} {apt.location ? `· ${apt.location}` : ''}</p>
+  <p class="muted">{apt.doctor ?? ''} {apt.location ? `· ${apt.location}` : ''}</p>
 
+  <section class="glass card">
   <h2>{t('apt.questions')}</h2>
   <ul>
     {#each apt.questions as x (x.id)}
@@ -58,22 +59,23 @@
     <label>{t('apt.question_new')} <input bind:value={q} /></label>
     <button>{t('common.add')}</button>
   </form>
+  </section>
 
+  <section class="glass card">
   <h2>{t('apt.summary')}</h2>
   <label>{t('apt.summary')} <textarea rows="5" value={summary ?? apt.summary ?? ''} oninput={(e) => (summary = e.currentTarget.value)}></textarea></label>
   <button onclick={saveSummary} disabled={summary === null}>{t('common.save')}</button>
+  </section>
 
-  <hr />
   <button class="danger" onclick={del}>{t('common.delete')}</button>
 {/if}
 
 <style>
-  ul { list-style: none; padding: 0; }
-  .chk { display: flex; align-items: center; gap: 0.5rem; min-height: var(--tap); }
-  .chk input { width: 1.5rem; height: 1.5rem; }
-  .done { text-decoration: line-through; color: var(--muted); }
-  label { display: flex; flex-direction: column; gap: 0.25rem; }
-  .chk { flex-direction: row; }
-  input:not([type='checkbox']), textarea { min-height: var(--tap); font-size: 1rem; padding: 0.5rem; }
-  .danger { background: var(--warn); color: #111; border: 0; border-radius: 0.5rem; }
+  section { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+  section h2 { margin: 0; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  .done { text-decoration: line-through; color: var(--color-text-muted); }
+  label { display: flex; flex-direction: column; gap: var(--space-1); }
+  .chk { flex-direction: row; align-items: center; gap: var(--space-2); min-height: var(--tap-min); }
+  .danger { margin-top: var(--space-5); }
 </style>

@@ -48,7 +48,7 @@
 
 <main>
   <h1>{t('onb.title')}</h1>
-  <form onsubmit={submit}>
+  <form class="glass card" onsubmit={submit}>
     <label>{t('onb.household')} <input bind:value={household} /></label>
     <label>{t('onb.member')} <input bind:value={member} required /></label>
     <fieldset>
@@ -83,19 +83,13 @@
 </main>
 
 <style>
-  main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
-  form { display: flex; flex-direction: column; gap: 1rem; }
-  label { display: flex; flex-direction: column; gap: 0.25rem; }
-  .opt { flex-direction: row; align-items: center; min-height: var(--tap); gap: 0.5rem; }
-  input:not([type='radio']) { min-height: var(--tap); font-size: 1rem; padding: 0 0.5rem; }
-  input[type='radio'] { width: 1.5rem; height: 1.5rem; }
-  fieldset { border: 1px solid var(--muted); border-radius: 0.5rem; }
-  .colors { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-  .sw { width: var(--tap); height: var(--tap); border-radius: 50%; border: 3px solid transparent; }
-  .sw.sel { border-color: var(--text); }
-  .primary { background: var(--accent); color: #111; border: 0; border-radius: 0.75rem; font-size: 1.2rem; font-weight: 600; }
-  .secondary { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1.5rem; }
-  .btn { display: flex; align-items: center; justify-content: center; min-height: var(--tap); border: 1px solid var(--muted);
-    border-radius: 0.75rem; color: var(--text); text-decoration: none; cursor: pointer; }
-  .disclaimer { color: var(--muted); }
+  main { max-width: 40rem; margin: 0 auto; padding: var(--space-4); }
+  form { display: flex; flex-direction: column; gap: var(--space-4); }
+  label { display: flex; flex-direction: column; gap: var(--space-1); }
+  .opt { flex-direction: row; align-items: center; min-height: var(--tap-min); gap: var(--space-2); }
+  .colors { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .sw { width: var(--tap-min); height: var(--tap-min); padding: 0; border-radius: 50%; border: 3px solid transparent; }
+  .sw.sel { border-color: var(--color-text); }
+  .secondary { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-5); }
+  .disclaimer { color: var(--color-text-muted); }
 </style>

@@ -101,15 +101,15 @@
 </script>
 
 <h1>{t('set.title')}</h1>
-<p class="disclaimer">{t('disclaimer')}</p>
+<p class="muted">{t('disclaimer')}</p>
 {#if session.value}
-  <dl>
+  <dl class="glass card">
     <dt>{t('set.household')}</dt><dd>{session.value.household.name}</dd>
     <dt>{t('set.member')}</dt><dd>{session.value.member.display_name}</dd>
     <dt>{t('set.storage')}</dt><dd>{persistent.value ? t('set.persistent') : t('set.not_persistent')}</dd>
   </dl>
 
-  <section>
+  <section class="glass card">
     <h2>{t('sync.title')}</h2>
     <p role="status" aria-live="polite"><span class="dot" class:ok={syncUi.token && syncUi.status.state === 'idle'}></span>{t(stateKey)}</p>
     {#if !syncUi.token}
@@ -154,12 +154,12 @@
     <p role="alert" aria-live="assertive" class="msg">{msg}</p>
   </section>
 
-  <section>
+  <section class="glass card">
     <a class="btn" href="/recordatorios">{t('rem.link')}</a>
   </section>
   <IosInstallGuide />
 
-  <section>
+  <section class="glass card">
     <h2>{t('bak.title')}</h2>
     <button onclick={exportData}>{t('bak.export')}</button>
     <p class="hint">{t('bak.import_hint')}</p>
@@ -169,25 +169,20 @@
 {/if}
 
 <style>
-  .disclaimer, .hint { color: var(--muted); }
-  dt { color: var(--muted); margin-top: 0.75rem; }
-  dd { margin: 0; font-size: 1.1rem; }
-  section { margin-top: 2rem; display: flex; flex-direction: column; gap: 0.75rem; }
+  dl { margin: var(--space-4) 0 0; }
+  dt { color: var(--color-text-muted); margin-top: var(--space-3); }
+  dt:first-child { margin-top: 0; }
+  dd { margin: 0; font-size: var(--text-lg); }
+  section { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
   section :is(h2, h3, p) { margin: 0; }
-  label { display: flex; flex-direction: column; gap: 0.25rem; }
-  input:not([type='file']) { min-height: var(--tap); font-size: 1rem; padding: 0 0.5rem; }
-  summary { min-height: var(--tap); display: flex; align-items: center; }
-  .btn { text-decoration: none; }
-  button, .btn { min-height: var(--tap); border-radius: 0.75rem; border: 1px solid var(--muted); background: var(--surface);
-    color: var(--text); font-size: 1rem; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-  .primary { background: var(--accent); color: #111; border: 0; font-weight: 600; }
-  .dot { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--warn); margin-right: 0.5rem; }
-  .dot.ok { background: var(--ok); }
-  .code { font-size: 2.25rem; font-weight: 700; letter-spacing: 0.15em; text-align: center; font-variant-numeric: tabular-nums; }
-  .qr { background: #fff; padding: 0.5rem; border-radius: 0.5rem; width: 12rem; align-self: center; }
+  label { display: flex; flex-direction: column; gap: var(--space-1); }
+  summary { min-height: var(--tap-min); display: flex; align-items: center; }
+  .dot { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--color-danger); margin-right: var(--space-2); }
+  .dot.ok { background: var(--color-diaper); }
+  .code { font-family: var(--font-num); font-size: var(--text-display); font-weight: var(--weight-bold); letter-spacing: 0.15em; text-align: center; font-variant-numeric: tabular-nums; }
+  .qr { background: #fff; padding: var(--space-2); border-radius: var(--radius-sm); width: 12rem; align-self: center; }
   .qr :global(svg) { display: block; width: 100%; height: auto; }
-  ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-  li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
-  li button { padding: 0 1rem; }
-  .msg { color: var(--warn); font-weight: 600; }
+  ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+  .msg { color: var(--color-danger); font-weight: var(--weight-bold); }
 </style>

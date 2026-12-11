@@ -6,6 +6,8 @@
   import { downscale } from '../baby/photo';
   import { fmtDuration, toLocalInput } from '../pregnancy/format';
   import { live, ticker } from './live.svelte';
+  import BigButton from './BigButton.svelte';
+  import Icon from './Icon.svelte';
   import Sheet from './Sheet.svelte';
   import Toast from './Toast.svelte';
 
@@ -149,6 +151,8 @@
   };
 </script>
 
+<h1 class="name">{session.value?.baby.name ?? ''}</h1>
+
 <!-- sticky: the buttons are below the fold on phones, the alert must stay visible after saving -->
 <div class="alerts">
   {#if topErr}<div class="alert" role="alert">{topErr}</div>{/if}
@@ -158,52 +162,49 @@
 </div>
 
 <div class="cards">
-  <section>
-    <h2>{t('baby.last_feeding')}</h2>
+  <section class="glass card">
+    <h2><Icon name="bottle" size={20} /> {t('baby.last_feeding')}</h2>
     {#if lastFeed?.type === 'feeding'}
       <p class="big">{describe(lastFeed)}</p>
       {#if openFeed}
-        <p>{t('baby.in_progress')} <span role="timer">{fmtDuration(clock.now - openFeed.started_at)}</span></p>
+        <p class="muted">{t('baby.in_progress')} <span role="timer">{fmtDuration(clock.now - openFeed.started_at)}</span></p>
       {:else}
-        <p>{ago(clock.now - lastFeed.started_at)}</p>
+        <p class="muted">{ago(clock.now - lastFeed.started_at)}</p>
       {/if}
-    {:else}<p>{t('baby.never')}</p>{/if}
+    {:else}<p class="muted">{t('baby.never')}</p>{/if}
   </section>
-  <section>
-    <h2>{t('baby.last_diaper')}</h2>
+  <section class="glass card">
+    <h2 style:--tone="var(--color-diaper)"><Icon name="diaper" size={20} /> {t('baby.last_diaper')}</h2>
     {#if lastDiaper}
       <p class="big">{describe(lastDiaper)}</p>
-      <p>{ago(clock.now - lastDiaper.started_at)}</p>
-    {:else}<p>{t('baby.never')}</p>{/if}
-    <p>{t('baby.diapers_today', { n: diapersToday.value.length })}</p>
+      <p class="muted">{ago(clock.now - lastDiaper.started_at)}</p>
+    {:else}<p class="muted">{t('baby.never')}</p>{/if}
+    <p class="muted">{t('baby.diapers_today', { n: diapersToday.value.length })}</p>
   </section>
-  <section>
-    <h2>{t('baby.sleep')}</h2>
+  <section class="glass card">
+    <h2 style:--tone="var(--color-sleep)"><Icon name="moon" size={20} /> {t('baby.sleep')}</h2>
     {#if openSleep}
       <p class="big">{t('baby.in_progress')}</p>
-      <p><span role="timer">{fmtDuration(clock.now - openSleep.started_at)}</span></p>
+      <p class="muted"><span role="timer">{fmtDuration(clock.now - openSleep.started_at)}</span></p>
     {:else if lastSleep}
-      <p>{ago(clock.now - (lastSleep.ended_at ?? lastSleep.started_at))}</p>
-    {:else}<p>{t('baby.never')}</p>{/if}
+      <p class="muted">{ago(clock.now - (lastSleep.ended_at ?? lastSleep.started_at))}</p>
+    {:else}<p class="muted">{t('baby.never')}</p>{/if}
   </section>
 </div>
 
+<!-- no `detail` on BigButton: the timer would become part of the accessible name (e2e matches it exactly); the cards above show it -->
 <div class="actions">
-  <button class="act" class:on={!!openFeed} onclick={toggleFeeding}>
-    {openFeed ? t('baby.feeding_stop') : t('baby.feeding')}
-    {#if openFeed}<span role="timer">{fmtDuration(clock.now - openFeed.started_at)}</span>{/if}
-  </button>
-  <button class="act" onclick={() => openSheet('diaper')}>{t('baby.diaper')}</button>
-  <button class="act" class:on={!!openSleep} onclick={toggleSleep}>
-    {openSleep ? t('baby.sleep_stop') : t('baby.sleep_start')}
-    {#if openSleep}<span role="timer">{fmtDuration(clock.now - openSleep.started_at)}</span>{/if}
-  </button>
-  <button class="act" onclick={() => openSheet('temperature')}>{t('baby.temperature')}</button>
-  <button class="act" onclick={() => openSheet('medication')}>{t('baby.medication')}</button>
+  <BigButton icon="bottle" tone="feeding" active={!!openFeed} label={openFeed ? t('baby.feeding_stop') : t('baby.feeding')} onclick={toggleFeeding} />
+  <BigButton icon="diaper" tone="diaper" label={t('baby.diaper')} onclick={() => openSheet('diaper')} />
+  <BigButton icon="moon" tone="sleep" active={!!openSleep} label={openSleep ? t('baby.sleep_stop') : t('baby.sleep_start')} onclick={toggleSleep} />
+  <BigButton icon="thermometer" tone="temperature" label={t('baby.temperature')} onclick={() => openSheet('temperature')} />
+  <BigButton icon="dropper" tone="medication" label={t('baby.medication')} onclick={() => openSheet('medication')} />
+  <BigButton icon="more" label={t('baby.umbilical')} onclick={() => openSheet('umbilical')} />
+  <BigButton icon="more" label={t('baby.jaundice')} onclick={() => openSheet('jaundice')} />
 </div>
 
 {#if openFeed && feedData}
-  <div class="opts chips">
+  <div class="opts chips glass card">
     <button aria-pressed={feedData.method === 'breast'} onclick={() => setMethod('breast')}>{t('baby.breast')}</button>
     <button aria-pressed={feedData.method === 'bottle'} onclick={() => setMethod('bottle')}>{t('baby.bottle')}</button>
     {#if feedData.method === 'breast'}
@@ -215,11 +216,6 @@
     {/if}
   </div>
 {/if}
-
-<div class="small">
-  <button onclick={() => openSheet('umbilical')}>{t('baby.umbilical')}</button>
-  <button onclick={() => openSheet('jaundice')}>{t('baby.jaundice')}</button>
-</div>
 
 <Sheet bind:open={() => sheet !== null, (v) => { if (!v) sheet = null; }} title={sheet ? t(sheet === 'jaundice' ? 'baby.jaundice' : `baby.${sheet}`) : ''}>
   {#if err}<p role="alert">{err}</p>{/if}
@@ -275,22 +271,17 @@
 {/if}
 
 <style>
+  .name { font-size: var(--text-display); margin: var(--space-2) 0 var(--space-4); }
   .alerts { position: sticky; top: 0; z-index: 5; }
-  .alert { background: #b91c1c; color: #fff; padding: 0.75rem 1rem; border-radius: 0.75rem; font-weight: 600; margin-bottom: 0.75rem; }
-  .cards { display: grid; gap: 0.5rem; margin-bottom: 1rem; }
-  .cards section { background: var(--surface); border-radius: 0.75rem; padding: 0.5rem 1rem; }
-  .cards h2 { font-size: 0.9rem; margin: 0; color: var(--muted); }
-  .cards p { margin: 0.1rem 0; }
-  .big { font-size: 1.2rem; font-weight: 600; }
-  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-  .act { min-height: 6rem; border: 0; border-radius: 1rem; background: var(--surface); color: var(--text); font-size: 1.3rem; font-weight: 600;
-    outline: 2px solid var(--accent); display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .act.on { background: var(--accent); color: #111; }
-  .act:last-child { grid-column: span 2; }
-  .opts { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.75rem; }
-  .opts button { min-height: var(--tap); padding: 0 1rem; font-size: 1rem; }
-  .opts button[aria-pressed='true'] { background: var(--accent); color: #111; }
-  .opts input { width: 6rem; min-height: var(--tap); font-size: 1rem; }
-  .small { display: flex; gap: 0.75rem; margin-top: 1rem; }
-  .small button { flex: 1; min-height: var(--tap); font-size: 1rem; }
+  .alert { background: var(--color-danger-soft); color: var(--color-danger); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); font-weight: var(--weight-bold); margin-bottom: var(--space-3); }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); margin-bottom: var(--space-4); }
+  .cards section { padding: var(--space-3); min-width: 0; }
+  .cards h2 { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); margin: 0 0 var(--space-1); color: var(--color-text); }
+  .cards h2 :global(svg) { color: var(--tone, var(--color-feeding)); flex: none; }
+  .cards p { margin: var(--space-1) 0; font-size: var(--text-sm); }
+  .cards p.big { font-size: var(--text-md); font-weight: var(--weight-bold); }
+  .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
+  .opts { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-3); }
+  .opts.card { margin-bottom: var(--space-3); }
+  .opts input { width: 6rem; }
 </style>

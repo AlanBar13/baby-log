@@ -34,7 +34,7 @@
 
 <h1>{t('apt.title')}</h1>
 
-<form onsubmit={create}>
+<form class="glass card" onsubmit={create}>
   <h2>{t('apt.new')}</h2>
   <label>{t('apt.when')} <input type="datetime-local" bind:value={when} required /></label>
   <label>{t('apt.doctor')} <input bind:value={doctor} /></label>
@@ -56,18 +56,17 @@
   {:else}
     <ul class="list">
       {#each list as a (a.id)}
-        <li><a href={`/citas/${a.id}`}>{fmtDateTime(a.scheduled_at)}{a.doctor ? ` · ${a.doctor}` : ''}</a></li>
+        <li><a class="glass card" href={`/citas/${a.id}`}>{fmtDateTime(a.scheduled_at)}{a.doctor ? ` · ${a.doctor}` : ''}</a></li>
       {/each}
     </ul>
   {/if}
 {/each}
 
 <style>
-  form { display: flex; flex-direction: column; gap: 0.75rem; }
-  label { display: flex; flex-direction: column; gap: 0.25rem; }
-  input { min-height: var(--tap); font-size: 1rem; padding: 0 0.5rem; }
-  .row { display: flex; gap: 0.5rem; } .row input { flex: 1; }
-  .primary { background: var(--accent); color: #111; border: 0; border-radius: 0.75rem; font-weight: 600; }
-  .list { list-style: none; padding: 0; }
-  .list a { display: flex; align-items: center; padding: 0 1rem; background: var(--surface); color: var(--text); border-radius: 0.75rem; margin-bottom: 0.5rem; text-decoration: none; }
+  form { display: flex; flex-direction: column; gap: var(--space-3); }
+  form h2 { margin: 0; }
+  label { display: flex; flex-direction: column; gap: var(--space-1); }
+  .row { display: flex; gap: var(--space-2); } .row input { flex: 1; }
+  .list { list-style: none; padding: 0; display: grid; gap: var(--space-2); }
+  .list a { display: flex; align-items: center; min-height: var(--tap-min); color: var(--color-text); text-decoration: none; }
 </style>

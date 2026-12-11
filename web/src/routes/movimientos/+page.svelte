@@ -27,17 +27,17 @@
 {#if open.value}
   <p class="clock" aria-live="polite" role="timer">{fmtDuration(clock.now - open.value.started_at)}</p>
   <p class="count" aria-live="polite">{t('mov.count', { n: count })}</p>
-  <button class="huge" onclick={plus}>{t('mov.plus')}</button>
+  <button class="huge glass" onclick={plus}>{t('mov.plus')}</button>
   <button class="finish" onclick={finish}>{t('mov.finish')}</button>
 {:else}
-  <button class="huge" onclick={start}>{t('mov.start')}</button>
+  <button class="huge glass" onclick={start}>{t('mov.start')}</button>
 {/if}
 
 <h2>{t('mov.past')}</h2>
 {#if past.length === 0}
   <p>{t('mov.empty')}</p>
 {:else}
-  <ul>
+  <ul class="glass card">
     {#each past as e (e.id)}
       <li>
         <span>{fmtDateTime(e.started_at)}<br />{e.type === 'fetal_movement_session' ? t('mov.row', { n: e.data.count, d: fmtDuration((e.ended_at ?? e.started_at) - e.started_at) }) : ''}</span>
@@ -48,9 +48,11 @@
 {/if}
 
 <style>
-  .huge { width: 100%; min-height: 10rem; font-size: 1.8rem; font-weight: 700; border: 0; border-radius: 1rem; background: var(--accent); color: #111; }
-  .finish { width: 100%; margin-top: 0.75rem; }
-  .clock, .count { font-size: 2rem; text-align: center; margin: 0.25rem; font-variant-numeric: tabular-nums; }
-  ul { list-style: none; padding: 0; }
-  li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.5rem 0; border-bottom: 1px solid var(--surface); }
+  .huge { width: 100%; min-height: 10rem; font-size: var(--text-xl); font-weight: var(--weight-bold); border-radius: var(--radius-lg);
+    background: var(--color-accent-soft); color: var(--color-on-accent-soft); box-shadow: inset 0 0 0 2px var(--color-accent), var(--glass-shadow); }
+  .finish { width: 100%; margin-top: var(--space-3); }
+  .clock, .count { font-family: var(--font-num); font-size: var(--text-xl); text-align: center; margin: var(--space-1); font-variant-numeric: tabular-nums; }
+  ul { list-style: none; margin: 0; }
+  li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); padding: var(--space-2) 0; border-bottom: 1px solid var(--glass-border); font-variant-numeric: tabular-nums; }
+  li:last-child { border-bottom: 0; }
 </style>

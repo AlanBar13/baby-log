@@ -1,5 +1,13 @@
 # Changelog
 
+## Diseño visual
+
+- Design tokens en `web/src/lib/ui/tokens.css` a partir de `docs/design/`: glassmorphism con fondos pastel de día y modo noche azul marino con acento ámbar (según `05-modo-noche`), automático por la preferencia del sistema.
+- Contraste WCAG AA verificado para texto sobre vidrio; objetivos táctiles ≥ 48 px; fondo sólido si no hay `backdrop-filter` o con transparencia reducida.
+- Componentes base: tarjeta de vidrio, botón grande, pastilla, barra de pestañas e íconos SVG propios (sin dependencias).
+- Todas las pantallas usan los tokens: inicio del bebé con botones grandes, línea de tiempo con insignias por categoría, modo embarazo, hojas, toast y formularios.
+- Página `/dev/estilos` para revisar tokens y componentes, solo en desarrollo.
+
 ## Fase 4 — Recordatorios y push
 
 - Recordatorios sincronizados: próxima toma (horas después de la última), medicamento (cada X h hasta una fecha) y cita (minutos antes). Pantalla `/recordatorios` para crearlos, activarlos y borrarlos, con la próxima hora.
