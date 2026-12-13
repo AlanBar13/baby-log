@@ -91,7 +91,7 @@ func (s *server) pushTest(w http.ResponseWriter, r *http.Request, d device) {
 	}
 	for _, sub := range subs {
 		if err := s.opt.Push.Deliver(r.Context(), sub.Endpoint, sub.P256dh, sub.Auth, []byte(`{"kind":"test"}`)); err != nil {
-			slog.Warn("push test", "err", err)
+			slog.Warn("push test", "err", push.SafeErr(err))
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)

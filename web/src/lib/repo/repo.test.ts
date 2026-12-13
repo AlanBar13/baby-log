@@ -230,3 +230,66 @@ describe('repo review fixes', () => {
     expect(synced?.rule).toEqual(rule);
   });
 });
+
+describe('phase 5 medical tables', () => {
+  it('measurements: create, update, delete, ordered list, outbox', async () => {
+    const { repo, db } = await setup();
+    await repo.onboard(input);
+    const base = await outbox(db);
+    const b = await repo.createMeasurement({ measured_at: 2000, weight_g: 3500, source: 'home' });
+    const a = await repo.createMeasurement({ measured_at: 1000, length_cm: 50, head_cm: 34, source: 'doctor' });
+    await repo.updateMeasurement(b.id, { weight_g: 3600 });
+    expect((await repo.listMeasurements()).map((m) => [m.id, m.weight_g])).toEqual([[a.id, null], [b.id, 3600]]);
+    await repo.deleteMeasurement(a.id);
+    expect(await repo.listMeasurements()).toHaveLength(1);
+    expect(await outbox(db)).toBe(base + 2);
+  });
+
+  it('catalog + doses CRUD', async () => {
+    const { repo } = await setup();
+    await repo.onboard(input);
+    const v = await repo.createCatalogEntry({ name: 'X', dose_label: '1a', recommended_age_days: 60 });
+    expect(v.source).toBe('custom');
+    await repo.updateCatalogEntry(v.id, { dose_label: '2a' });
+    const d = await repo.createDose({ catalog_id: v.id, applied_at: 5000, lot: 'L1' });
+    await repo.updateDose(d.id, { place: 'Clínica' });
+    expect((await repo.listCatalog())[0]!.dose_label).toBe('2a');
+    expect((await repo.listDoses())[0]).toMatchObject({ lot: 'L1', place: 'Clínica', reaction_note: null });
+    await repo.deleteDose(d.id);
+    await repo.deleteCatalogEntry(v.id);
+    expect(await repo.listDoses()).toHaveLength(0);
+    expect(await repo.listCatalog()).toHaveLength(0);
+  });
+
+  it('seedVaccineCatalog inserts only into an empty catalog', async () => {
+    const { repo } = await setup();
+    await repo.onboard(input);
+    const entries = [{ name: 'A', dose_label: '1', recommended_age_days: 0 }, { name: 'B', dose_label: '1', recommended_age_days: null }];
+    expect(await repo.seedVaccineCatalog([])).toBe(0);
+    expect(await repo.seedVaccineCatalog(entries)).toBe(2);
+    expect(await repo.seedVaccineCatalog(entries)).toBe(0);
+    const list = await repo.listCatalog();
+    expect(list.map((e) => e.name)).toEqual(['A', 'B']);
+    expect(list.every((e) => e.source === 'cartilla_mx')).toBe(true);
+  });
+
+  it('screenings: one row per kind', async () => {
+    const { repo, db } = await setup();
+    await repo.onboard(input);
+    await repo.saveScreening({ kind: 'auditivo', done_at: null, result: 'pendiente' });
+    await repo.saveScreening({ kind: 'auditivo', done_at: 3000, result: 'normal', note: 'ok' });
+    await repo.saveScreening({ kind: 'cadera', done_at: 4000, result: 'repetir' });
+    const list = await repo.listScreenings();
+    expect(list.map((s) => [s.kind, s.result])).toEqual([['auditivo', 'normal'], ['cadera', 'repetir']]);
+    await repo.deleteScreening(list[0]!.id);
+    expect(await repo.listScreenings()).toHaveLength(1);
+    expect((await db.query('SELECT id FROM screenings')).length).toBe(2);
+  });
+
+  it('reminders table accepts kind vaccine after the v4 rebuild', async () => {
+    const { repo } = await setup();
+    await repo.onboard(input);
+    const r = await repo.createReminder({ kind: 'vaccine', rule: { before_min: 60 } });
+    expect((await repo.listReminders()).map((x) => x.id)).toEqual([r.id]);
+  });
+});

@@ -7,8 +7,14 @@ export const notifyText = (kind: Reminder['kind'] | 'test') => t(`rem.notify.${k
 
 /** Reminders plus the inputs the schedule needs. */
 export async function loadSchedule(repo: Repo): Promise<{ reminders: Reminder[]; input: ScheduleInput }> {
-  const [reminders, feedings, apts] = await Promise.all([repo.listReminders(), repo.listEvents({ type: 'feeding', limit: 1 }), repo.listAppointments()]);
-  return { reminders, input: { lastFeeding: feedings[0]?.started_at ?? null, appointments: apts.map((a) => a.scheduled_at) } };
+  const [reminders, feedings, apts, session, catalog, doses] = await Promise.all([
+    repo.listReminders(), repo.listEvents({ type: 'feeding', limit: 1 }), repo.listAppointments(),
+    repo.getSession(), repo.listCatalog(), repo.listDoses()
+  ]);
+  const birth = session?.baby.birth_at ?? null;
+  const applied = new Set(doses.map((d) => d.catalog_id));
+  const vaccines = birth === null ? [] : catalog.flatMap((c) => (c.recommended_age_days === null || applied.has(c.id) ? [] : [birth + c.recommended_age_days * 86_400_000]));
+  return { reminders, input: { lastFeeding: feedings[0]?.started_at ?? null, appointments: apts.map((a) => a.scheduled_at), vaccines } };
 }
 
 /** PLAN.md §8.1: fires each enabled reminder whose latestDue > last_fired, then records it. */

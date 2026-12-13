@@ -2,13 +2,14 @@
   import { page } from '$app/state';
   import Icon, { type IconName } from './Icon.svelte';
 
-  let { items, label }: { items: { href: string; label: string; icon: IconName }[]; label: string } = $props();
-  const isActive = (href: string) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
+  let { items, label }: { items: { href: string; label: string; icon: IconName; also?: string[] }[]; label: string } = $props();
+  const isActive = (href: string, also: string[] = []) =>
+    href === '/' ? page.url.pathname === '/' : [href, ...also].some((h) => page.url.pathname.startsWith(h));
 </script>
 
 <nav class="glass bar" aria-label={label}>
   {#each items as it (it.href)}
-    <a href={it.href} class:active={isActive(it.href)} aria-current={isActive(it.href) ? 'page' : undefined}>
+    <a href={it.href} class:active={isActive(it.href, it.also)} aria-current={isActive(it.href, it.also) ? 'page' : undefined}>
       <Icon name={it.icon} />
       <span>{it.label}</span>
     </a>

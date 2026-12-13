@@ -113,5 +113,23 @@ SELECT CAST(json_extract(cols, '$.scheduled_at') AS INTEGER) AS scheduled_at FRO
 WHERE table_name = 'appointments' AND household_id = ? AND deleted = 0
   AND json_valid(cols) AND json_extract(cols, '$.scheduled_at') IS NOT NULL;
 
+-- name: VaccineDueTimes :many
+-- CASE guards: SQLite may evaluate json_extract before json_valid in WHERE, so a malformed row must not reach it.
+WITH b AS (
+  SELECT id, CASE WHEN json_valid(cols) THEN json_extract(cols, '$.birth_at') END AS birth_at
+  FROM rows WHERE table_name = 'babies' AND rows.household_id = ?1 AND deleted = 0
+), c AS (
+  SELECT id, CASE WHEN json_valid(cols) THEN json_extract(cols, '$.recommended_age_days') END AS age_days
+  FROM rows WHERE table_name = 'vaccine_catalog' AND rows.household_id = ?1 AND deleted = 0
+), d AS (
+  SELECT CASE WHEN json_valid(cols) THEN json_extract(cols, '$.catalog_id') END AS catalog_id,
+         CASE WHEN json_valid(cols) THEN json_extract(cols, '$.baby_id') END AS baby_id
+  FROM rows WHERE table_name = 'vaccine_doses' AND rows.household_id = ?1 AND deleted = 0
+)
+SELECT CAST(b.birth_at + c.age_days * 86400000 AS INTEGER) AS due_at
+FROM b JOIN c
+WHERE b.birth_at IS NOT NULL AND c.age_days IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM d WHERE d.catalog_id = c.id AND d.baby_id = b.id);
+
 -- name: HouseholdReminders :many
 SELECT id, cols FROM rows WHERE table_name = 'reminders' AND household_id = ? AND deleted = 0 AND json_valid(cols);

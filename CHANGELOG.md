@@ -1,5 +1,18 @@
 # Changelog
 
+## Fase 5 — Seguimiento médico
+
+- Pestaña "Salud" en el modo bebé con Crecimiento, Vacunas, Tamizajes y Citas.
+- Crecimiento: mediciones de peso, talla y perímetro cefálico; gráficas SVG propias con las curvas OMS P3/P15/P50/P85/P97 y el percentil de la última medición.
+- Tablas LMS oficiales de la OMS (0–5 años) convertidas a JSON en `packages/medical-rules/who/`, con su URL de origen y el script de conversión; solo se cargan en la pantalla de Crecimiento.
+- Vacunas: catálogo editable, dosis aplicadas (fecha, lote, lugar, reacción) y próximas con las vencidas resaltadas. La semilla de la Cartilla Nacional queda vacía (`TODO(medical)`) hasta tener una fuente verificable.
+- Tamizajes neonatales: metabólico, auditivo, cardiaco, visual y cadera, con resultado y fecha.
+- Citas pediátricas: las preguntas sin responder de citas pasadas se acumulan y se precargan en la siguiente; el modo embarazo sigue con citas prenatales.
+- Recordatorio de vacuna próxima (cliente y servidor, vectores compartidos).
+- Nuevas tablas sincronizadas: `measurements`, `vaccine_catalog`, `vaccine_doses`, `screenings` (migración v4 del cliente).
+- Servidor: logs JSON estructurados (una línea por petición, sin rutas crudas, IPs, tokens ni datos de salud) con `BABYLOG_LOG_LEVEL`; los errores de push ya no exponen el endpoint del dispositivo.
+- Pruebas: el percentil coincide con 126 valores de referencia de la OMS; migración v4 conserva los recordatorios; consulta de vacunas pendientes en Go.
+
 ## Diseño visual
 
 - Design tokens en `web/src/lib/ui/tokens.css` a partir de `docs/design/`: glassmorphism con fondos pastel de día y modo noche azul marino con acento ámbar (según `05-modo-noche`), automático por la preferencia del sistema.

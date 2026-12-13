@@ -53,7 +53,17 @@ func backup(dest string) error {
 	return st.Backup(context.Background(), dest)
 }
 
+// setupLogger installs a JSON logger on stderr. BABYLOG_LOG_LEVEL: debug|info|warn|error (default info).
+func setupLogger() {
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(os.Getenv("BABYLOG_LOG_LEVEL"))); err != nil {
+		level = slog.LevelInfo // empty or unknown value
+	}
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
+}
+
 func serve() {
+	setupLogger()
 	addr := os.Getenv("BABYLOG_ADDR")
 	if addr == "" {
 		addr = ":8080"

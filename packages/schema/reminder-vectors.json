@@ -1,5 +1,5 @@
 {
-  "_doc": "PLAN.md §8.1. latest = latestDue(now); next = first instance > now (TS only). last_feeding = started_at of the newest non-deleted feeding; appointments = scheduled_at of non-deleted appointments.",
+  "_doc": "PLAN.md §8.1. latest = latestDue(now); next = first instance > now (TS only). last_feeding = started_at of the newest non-deleted feeding; appointments = scheduled_at of non-deleted appointments; vaccines (optional, default []) = due times of pending vaccines (birth_at + recommended_age_days, no dose applied).",
   "cases": [
     { "name": "feeding: no feeding yet", "kind": "feeding", "rule": { "after_min": 180 }, "now": 1700000000000, "last_feeding": null, "appointments": [], "latest": null, "next": null },
     { "name": "feeding: 1 ms before", "kind": "feeding", "rule": { "after_min": 180 }, "now": 1700010799999, "last_feeding": 1700000000000, "appointments": [], "latest": null, "next": 1700010800000 },
@@ -12,6 +12,14 @@
     { "name": "appointment: before window", "kind": "appointment", "rule": { "before_min": 60 }, "now": 1700000000000, "last_feeding": null, "appointments": [1700007200000], "latest": null, "next": 1700003600000 },
     { "name": "appointment: window opens", "kind": "appointment", "rule": { "before_min": 60 }, "now": 1700003600000, "last_feeding": null, "appointments": [1700007200000], "latest": 1700003600000, "next": null },
     { "name": "appointment: started ones are ignored", "kind": "appointment", "rule": { "before_min": 60 }, "now": 1700007200000, "last_feeding": null, "appointments": [1700007200000, 1700100000000], "latest": null, "next": 1700096400000 },
-    { "name": "appointment: latest of several due", "kind": "appointment", "rule": { "before_min": 60 }, "now": 1700000500000, "last_feeding": null, "appointments": [1700002000000, 1700001000000], "latest": 1699998400000, "next": null }
+    { "name": "appointment: latest of several due", "kind": "appointment", "rule": { "before_min": 60 }, "now": 1700000500000, "last_feeding": null, "appointments": [1700002000000, 1700001000000], "latest": 1699998400000, "next": null },
+    { "name": "vaccine: before window", "kind": "vaccine", "rule": { "before_min": 60 }, "now": 1700000000000, "last_feeding": null, "appointments": [], "vaccines": [1700007200000], "latest": null, "next": 1700003600000 },
+    { "name": "vaccine: window opens", "kind": "vaccine", "rule": { "before_min": 60 }, "now": 1700003600000, "last_feeding": null, "appointments": [], "vaccines": [1700007200000], "latest": 1700003600000, "next": null },
+    { "name": "vaccine: already past is ignored", "kind": "vaccine", "rule": { "before_min": 60 }, "now": 1700007200000, "last_feeding": null, "appointments": [], "vaccines": [1700007200000], "latest": null, "next": null },
+    { "name": "vaccine: before_min 0 fires only at due, which is ignored", "kind": "vaccine", "rule": { "before_min": 0 }, "now": 1700000000000, "last_feeding": null, "appointments": [], "vaccines": [1700000000000], "latest": null, "next": null },
+    { "name": "vaccine: before_min max 10080", "kind": "vaccine", "rule": { "before_min": 10080 }, "now": 1700000000000, "last_feeding": null, "appointments": [], "vaccines": [1700604800000], "latest": 1700000000000, "next": null },
+    { "name": "vaccine: before_min over max is invalid", "kind": "vaccine", "rule": { "before_min": 10081 }, "now": 1700000000000, "last_feeding": null, "appointments": [], "vaccines": [1700604800000], "latest": null, "next": null },
+    { "name": "vaccine: none pending", "kind": "vaccine", "rule": { "before_min": 60 }, "now": 1700000000000, "last_feeding": null, "appointments": [], "vaccines": [], "latest": null, "next": null },
+    { "name": "vaccine: appointments are not vaccines", "kind": "vaccine", "rule": { "before_min": 60 }, "now": 1700003600000, "last_feeding": null, "appointments": [1700007200000], "vaccines": [], "latest": null, "next": null }
   ]
 }

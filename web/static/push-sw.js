@@ -4,6 +4,7 @@ const BODY = {
   feeding: 'Recordatorio de toma',
   medication: 'Recordatorio de medicamento',
   appointment: 'Recordatorio de cita',
+  vaccine: 'Vacuna próxima',
   test: 'Notificación de prueba'
 };
 

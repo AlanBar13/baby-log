@@ -4,7 +4,7 @@ import "encoding/json"
 
 // latestDue returns the most recent instance <= now of a reminder (PLAN.md 8.1), or nil.
 // Rules that fail validation yield nil. Times are Unix ms.
-func latestDue(kind string, rule json.RawMessage, now int64, lastFeeding *int64, appointments []int64) *int64 {
+func latestDue(kind string, rule json.RawMessage, now int64, lastFeeding *int64, appointments, vaccines []int64) *int64 {
 	var r struct {
 		AfterMin  *int64 `json:"after_min"`
 		EveryMin  *int64 `json:"every_min"`
@@ -22,6 +22,10 @@ func latestDue(kind string, rule json.RawMessage, now int64, lastFeeding *int64,
 		if t <= now && (best == nil || t > *best) {
 			best = &t
 		}
+	}
+	targets := appointments
+	if kind == "vaccine" {
+		targets = vaccines
 	}
 	switch kind {
 	case "feeding":
@@ -43,9 +47,9 @@ func latestDue(kind string, rule json.RawMessage, now int64, lastFeeding *int64,
 			step := *r.EveryMin * minMs
 			take(*r.StartAt + (end-*r.StartAt)/step*step)
 		}
-	case "appointment":
+	case "appointment", "vaccine":
 		if r.BeforeMin != nil && *r.BeforeMin >= 0 && *r.BeforeMin <= 10080 {
-			for _, a := range appointments {
+			for _, a := range targets {
 				if a > now && ok(a) {
 					take(a - *r.BeforeMin*minMs)
 				}
