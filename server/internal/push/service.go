@@ -7,9 +7,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
+	"net/url"
 	"time"
 
 	"babylog/internal/store"
@@ -65,6 +67,15 @@ func New(ctx context.Context, st *store.Store, subject string, client *http.Clie
 func (s *Service) PublicKey() string {
 	b, _ := s.key.PublicKey.Bytes()
 	return enc(b)
+}
+
+// SafeErr drops the request URL from net/http errors: a push endpoint URL is a
+// per-device capability and must not reach the logs.
+func SafeErr(err error) error {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
+		return fmt.Errorf("%s: %w", ue.Op, ue.Err)
+	}
+	return err
 }
 
 // Deliver sends payload to one subscription, deleting it if the push service says it is gone.
@@ -128,6 +139,8 @@ func (s *Service) tickHousehold(ctx context.Context, hh string, now int64) error
 	if err != nil {
 		return err
 	}
+	var vaccines []int64 // loaded lazily, only if an enabled vaccine reminder exists
+	vaccinesLoaded := false
 	var subs []store.HouseholdSubscriptionsRow // loaded lazily, only if something fires
 	for _, r := range reminders {
 		var c struct {
@@ -138,7 +151,14 @@ func (s *Service) tickHousehold(ctx context.Context, hh string, now int64) error
 		if json.Unmarshal([]byte(r.Cols), &c) != nil || !c.Enabled {
 			continue
 		}
-		due := latestDue(c.Kind, c.Rule, now, lastFeeding, appts)
+		if c.Kind == "vaccine" && !vaccinesLoaded {
+			vaccinesLoaded = true
+			if vaccines, err = s.st.VaccineDueTimes(ctx, hh); err != nil {
+				slog.Error("push: vaccine times", "household", hh, "err", err)
+				vaccinesLoaded = false // retry on next reminder; this one is skipped via empty list
+			}
+		}
+		due := latestDue(c.Kind, c.Rule, now, lastFeeding, appts, vaccines)
 		if due == nil {
 			continue
 		}
@@ -158,15 +178,18 @@ func (s *Service) tickHousehold(ctx context.Context, hh string, now int64) error
 		}
 		payload, _ := json.Marshal(map[string]string{"kind": c.Kind, "id": r.ID})
 		settled := len(subs) == 0 // retry next tick only if every send failed transiently
+		failed := 0
 		for _, sub := range subs {
 			err := s.Deliver(ctx, sub.Endpoint, sub.P256dh, sub.Auth, payload)
 			if err == nil || errors.Is(err, ErrGone) {
 				settled = true
 			}
 			if err != nil {
-				slog.Warn("push: send", "err", err)
+				failed++
+				slog.Warn("push: send", "err", SafeErr(err))
 			}
 		}
+		slog.Info("push: fired", "kind", c.Kind, "subs", len(subs), "failed", failed, "settled", settled)
 		if !settled {
 			continue
 		}

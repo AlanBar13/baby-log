@@ -53,3 +53,19 @@ describe('checkReminders', () => {
     expect(await run(repo, T0 + H + 15 * 60_000 + 1)).toEqual([]);
   });
 });
+
+describe('vaccine reminders', () => {
+  it('fires for unapplied catalog entries only, based on birth_at + age days', async () => {
+    const repo = await setup();
+    const DAY = 24 * H;
+    await repo.recordBirth({ birth_at: T0 - 100 * DAY });
+    await repo.createCatalogEntry({ name: 'A', dose_label: '1', recommended_age_days: 101 });
+    const b = await repo.createCatalogEntry({ name: 'B', dose_label: '1', recommended_age_days: 101 });
+    await repo.createCatalogEntry({ name: 'C', dose_label: '1', recommended_age_days: null });
+    await repo.createDose({ catalog_id: b.id, applied_at: T0 });
+    const r = await repo.createReminder({ kind: 'vaccine', rule: { before_min: 60 } });
+    expect(await run(repo, T0 + 22 * H)).toEqual([]); // window opens at T0 + 23 h
+    expect(await run(repo, T0 + 23 * H)).toEqual([r.id]);
+    expect(await run(repo, T0 + 23 * H + 1000)).toEqual([]);
+  });
+});

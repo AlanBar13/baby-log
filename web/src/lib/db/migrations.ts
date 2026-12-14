@@ -69,15 +69,58 @@ CREATE TABLE reminders (${sync},
   rule TEXT NOT NULL CHECK (json_valid(rule)),
   enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
 );
+`,
+  // Phase 5: medical follow-up tables + reminders.kind gains 'vaccine' (SQLite cannot alter a CHECK: rebuild).
+  `
+CREATE TABLE measurements (${sync},
+  baby_id TEXT NOT NULL,
+  measured_at INTEGER NOT NULL,
+  weight_g REAL,
+  length_cm REAL,
+  head_cm REAL,
+  source TEXT NOT NULL CHECK (source IN ('home', 'doctor'))
+);
+CREATE INDEX measurements_baby_measured ON measurements (baby_id, measured_at);
+CREATE TABLE vaccine_catalog (${sync},
+  name TEXT NOT NULL,
+  dose_label TEXT NOT NULL,
+  recommended_age_days INTEGER CHECK (recommended_age_days IS NULL OR recommended_age_days >= 0),
+  source TEXT NOT NULL CHECK (source IN ('cartilla_mx', 'custom'))
+);
+CREATE TABLE vaccine_doses (${sync},
+  baby_id TEXT NOT NULL,
+  catalog_id TEXT NOT NULL,
+  applied_at INTEGER NOT NULL,
+  lot TEXT,
+  place TEXT,
+  reaction_note TEXT
+);
+CREATE INDEX vaccine_doses_baby_catalog ON vaccine_doses (baby_id, catalog_id);
+CREATE TABLE screenings (${sync},
+  baby_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('metabolico', 'auditivo', 'cardiaco', 'visual', 'cadera')),
+  done_at INTEGER,
+  result TEXT NOT NULL CHECK (result IN ('normal', 'repetir', 'referido', 'pendiente')),
+  note TEXT
+);
+CREATE INDEX screenings_baby_kind ON screenings (baby_id, kind);
+CREATE TABLE reminders_new (${sync},
+  kind TEXT NOT NULL CHECK (kind IN ('feeding', 'medication', 'appointment', 'vaccine')),
+  rule TEXT NOT NULL CHECK (json_valid(rule)),
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
+);
+INSERT INTO reminders_new SELECT id, household_id, hlc, device_id, deleted, server_seq, kind, rule, enabled FROM reminders;
+DROP TABLE reminders;
+ALTER TABLE reminders_new RENAME TO reminders;
 `
 ];
 
 type Exec = (sql: string, params?: SqlValue[]) => unknown;
 
 /** Applies pending migrations, each in its own transaction. Idempotent. */
-export async function migrate(exec: Exec, query: (sql: string) => unknown): Promise<void> {
+export async function migrate(exec: Exec, query: (sql: string) => unknown, upTo = migrations.length): Promise<void> {
   const rows = (await query('PRAGMA user_version')) as { user_version: number }[];
-  for (let v = rows[0].user_version; v < migrations.length; v++) {
+  for (let v = rows[0].user_version; v < upTo; v++) {
     await exec('BEGIN IMMEDIATE');
     try {
       // multi-statement SQL: exec without params runs them all

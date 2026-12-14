@@ -663,3 +663,45 @@ func (q *Queries) UseInvite(ctx context.Context, arg UseInviteParams) (int64, er
 	}
 	return result.RowsAffected()
 }
+
+const vaccineDueTimes = `-- name: VaccineDueTimes :many
+WITH b AS (
+  SELECT id, CASE WHEN json_valid(cols) THEN json_extract(cols, '$.birth_at') END AS birth_at
+  FROM rows WHERE table_name = 'babies' AND rows.household_id = ?1 AND deleted = 0
+), c AS (
+  SELECT id, CASE WHEN json_valid(cols) THEN json_extract(cols, '$.recommended_age_days') END AS age_days
+  FROM rows WHERE table_name = 'vaccine_catalog' AND rows.household_id = ?1 AND deleted = 0
+), d AS (
+  SELECT CASE WHEN json_valid(cols) THEN json_extract(cols, '$.catalog_id') END AS catalog_id,
+         CASE WHEN json_valid(cols) THEN json_extract(cols, '$.baby_id') END AS baby_id
+  FROM rows WHERE table_name = 'vaccine_doses' AND rows.household_id = ?1 AND deleted = 0
+)
+SELECT CAST(b.birth_at + c.age_days * 86400000 AS INTEGER) AS due_at
+FROM b JOIN c
+WHERE b.birth_at IS NOT NULL AND c.age_days IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM d WHERE d.catalog_id = c.id AND d.baby_id = b.id)
+`
+
+// CASE guards: SQLite may evaluate json_extract before json_valid in WHERE, so a malformed row must not reach it.
+func (q *Queries) VaccineDueTimes(ctx context.Context, householdID string) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, vaccineDueTimes, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var due_at int64
+		if err := rows.Scan(&due_at); err != nil {
+			return nil, err
+		}
+		items = append(items, due_at)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

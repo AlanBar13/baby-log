@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { migrate, migrations } from './migrations';
+import { run, select } from './ops';
 import { openMemoryDb } from './memory';
 
 const member = (id: string, role: string) => ({
@@ -12,7 +14,22 @@ describe('db', () => {
     const db = await openMemoryDb();
     const [r] = await db.query<{ user_version: number }>('PRAGMA user_version');
     expect(r.user_version).toBe(migrations.length);
-    expect(r.user_version).toBe(3);
+    expect(r.user_version).toBe(4);
+  });
+
+  it('v4 rebuild of reminders preserves rows', async () => {
+    const sqlite3 = await sqlite3InitModule();
+    const raw = new sqlite3.oo1.DB(':memory:', 'c');
+    const go = (upTo: number) => migrate((sql, p) => run(raw, sql, p), (sql) => select(raw, sql), upTo);
+    await go(3);
+    const ins = 'INSERT INTO reminders (id, household_id, hlc, device_id, deleted, server_seq, kind, rule, enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
+    run(raw, ins, ['a', 'h', 'hlc-a', 'dev1', 0, 7, 'feeding', '{"after_min":180}', 1]);
+    run(raw, ins, ['b', 'h', 'hlc-b', 'dev2', 1, null, 'appointment', '{"before_min":60}', 0]);
+    const before = select(raw, 'SELECT * FROM reminders ORDER BY id');
+    await go(4);
+    expect(select(raw, 'SELECT * FROM reminders ORDER BY id')).toEqual(before);
+    expect(before).toHaveLength(2);
+    run(raw, ins, ['c', 'h', 'x', 'd', 0, null, 'vaccine', '{"before_min":1}', 1]);
   });
 
   it('re-running migrate is a no-op', async () => {

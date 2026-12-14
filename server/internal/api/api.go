@@ -110,11 +110,11 @@ func NewHandler(spa fs.FS, st *store.Store, opt Options) http.Handler {
 	})
 	mux.Handle("/", spaHandler(spa))
 
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return logRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		mux.ServeHTTP(w, r)
-	})
+	}))
 }
 
 func writeJSON(w http.ResponseWriter, code int, body string) {

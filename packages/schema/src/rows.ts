@@ -84,10 +84,49 @@ export const Reminder = z.discriminatedUnion("kind", [
     rule: z.object({ name: z.string(), every_min: z.number().int().min(15), start_at: ms, until: nInt }),
   }),
   reminderBase.extend({ kind: z.literal("appointment"), rule: z.object({ before_min: z.number().int().min(0).max(10080) }) }),
+  reminderBase.extend({ kind: z.literal("vaccine"), rule: z.object({ before_min: z.number().int().min(0).max(10080) }) }),
 ]);
 export type Reminder = z.infer<typeof Reminder>;
 /** `kind` + `rule` as a correlated union (what the schedule and create need). */
 export type ReminderRule = { [K in Reminder["kind"]]: Pick<Extract<Reminder, { kind: K }>, "kind" | "rule"> }[Reminder["kind"]];
+
+export const Measurement = SyncColumns.extend({
+  baby_id: z.string(),
+  measured_at: ms,
+  weight_g: z.number().positive().nullable(),
+  length_cm: z.number().positive().nullable(),
+  head_cm: z.number().positive().nullable(),
+  source: z.enum(["home", "doctor"]),
+});
+export type Measurement = z.infer<typeof Measurement>;
+
+export const VaccineCatalog = SyncColumns.extend({
+  name: z.string(),
+  dose_label: z.string(),
+  recommended_age_days: z.number().int().min(0).nullable(),
+  source: z.enum(["cartilla_mx", "custom"]),
+});
+export type VaccineCatalog = z.infer<typeof VaccineCatalog>;
+
+export const VaccineDose = SyncColumns.extend({
+  baby_id: z.string(),
+  catalog_id: z.string(),
+  applied_at: ms,
+  lot: nStr,
+  place: nStr,
+  reaction_note: nStr,
+});
+export type VaccineDose = z.infer<typeof VaccineDose>;
+
+export const SCREENING_KINDS = ["metabolico", "auditivo", "cardiaco", "visual", "cadera"] as const;
+export const Screening = SyncColumns.extend({
+  baby_id: z.string(),
+  kind: z.enum(SCREENING_KINDS),
+  done_at: nInt,
+  result: z.enum(["normal", "repetir", "referido", "pendiente"]),
+  note: nStr,
+});
+export type Screening = z.infer<typeof Screening>;
 
 export const TABLES = {
   households: Household,
@@ -96,5 +135,9 @@ export const TABLES = {
   events: Event,
   appointments: Appointment,
   reminders: Reminder,
+  measurements: Measurement,
+  vaccine_catalog: VaccineCatalog,
+  vaccine_doses: VaccineDose,
+  screenings: Screening,
 } as const;
 export type TableName = keyof typeof TABLES;

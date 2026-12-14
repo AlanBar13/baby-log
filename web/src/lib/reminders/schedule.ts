@@ -7,6 +7,8 @@ export interface ScheduleInput {
   lastFeeding: number | null;
   /** scheduled_at of non-deleted appointments. */
   appointments: number[];
+  /** due times (birth_at + recommended_age_days) of catalog vaccines not yet applied to the baby. */
+  vaccines: number[];
 }
 
 type Rule = ReminderRule;
@@ -27,9 +29,10 @@ export function latestDue(r: Rule, now: number, i: ScheduleInput): number | null
       if (until !== null && at > until) at = start_at + Math.floor((until - start_at) / step) * step;
       return at < start_at ? null : at;
     }
-    case 'appointment': {
-      // Only appointments still in the future count (scheduled_at > now).
-      const due = i.appointments.filter((a) => a > now).map((a) => a - r.rule.before_min * MIN).filter((d) => d <= now);
+    case 'appointment':
+    case 'vaccine': {
+      // Only targets still in the future count (target > now).
+      const due = (r.kind === 'appointment' ? i.appointments : i.vaccines).filter((a) => a > now).map((a) => a - r.rule.before_min * MIN).filter((d) => d <= now);
       return due.length ? Math.max(...due) : null;
     }
   }
@@ -49,8 +52,9 @@ export function nextDue(r: Rule, now: number, i: ScheduleInput): number | null {
       const at = now < start_at ? start_at : start_at + (Math.floor((now - start_at) / step) + 1) * step;
       return until !== null && at > until ? null : at;
     }
-    case 'appointment': {
-      const due = i.appointments.map((a) => a - r.rule.before_min * MIN).filter((d) => d > now);
+    case 'appointment':
+    case 'vaccine': {
+      const due = (r.kind === 'appointment' ? i.appointments : i.vaccines).map((a) => a - r.rule.before_min * MIN).filter((d) => d > now);
       return due.length ? Math.min(...due) : null;
     }
   }

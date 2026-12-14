@@ -11,7 +11,7 @@
   import { live, ticker } from '../../lib/ui/live.svelte';
   import { syncUi } from '../../lib/ui/sync.svelte';
 
-  const data = live(loadSchedule, { reminders: [], input: { lastFeeding: null, appointments: [] } });
+  const data = live(loadSchedule, { reminders: [], input: { lastFeeding: null, appointments: [], vaccines: [] } });
   const clock = ticker();
   const transport = createHttpTransport(location.origin, async () => (await (await getRepo()).getSyncState()).token);
 
@@ -28,7 +28,8 @@
   const desc = (r: Reminder) =>
     r.kind === 'feeding' ? t('rem.desc_feeding', { h: r.rule.after_min / 60 })
     : r.kind === 'medication' ? t('rem.desc_medication', { name: r.rule.name, h: r.rule.every_min / 60 })
-    : t('rem.desc_appointment', { min: r.rule.before_min });
+    : r.kind === 'appointment' ? t('rem.desc_appointment', { min: r.rule.before_min })
+    : t('rem.desc_vaccine', { min: r.rule.before_min });
   const next = (r: Reminder) => {
     const n = nextDue(r, clock.now, data.value.input);
     return n === null ? t('rem.next_none') : t('rem.next', { when: fmtDateTime(n) });
@@ -104,6 +105,7 @@
       <option value="feeding">{t('rem.kind_feeding')}</option>
       <option value="medication">{t('rem.kind_medication')}</option>
       <option value="appointment">{t('rem.kind_appointment')}</option>
+      <option value="vaccine">{t('rem.kind_vaccine')}</option>
     </select>
   </label>
   {#if kind === 'feeding'}
@@ -114,7 +116,7 @@
     <label>{t('rem.med_start')} <input type="datetime-local" bind:value={medStart} required /></label>
     <label>{t('rem.med_until')} <input type="datetime-local" bind:value={medUntil} /></label>
   {:else}
-    <label>{t('rem.apt_before')} <input type="number" bind:value={before} min="0" max="10080" step="1" required /></label>
+    <label>{kind === 'vaccine' ? t('rem.vac_before') : t('rem.apt_before')} <input type="number" bind:value={before} min="0" max="10080" step="1" required /></label>
   {/if}
   <p role="alert" class="msg">{formErr}</p>
   <button class="primary">{t('common.add')}</button>

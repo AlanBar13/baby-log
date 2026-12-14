@@ -42,7 +42,7 @@
   }
 
   const babyLinks: [string, MessageKey][] = [
-    ['/', 'nav.home'], ['/hoy', 'nav.today'], ['/recordatorios', 'nav.reminders'], ['/ajustes', 'nav.settings']
+    ['/', 'nav.home'], ['/hoy', 'nav.today'], ['/salud', 'nav.health'], ['/recordatorios', 'nav.reminders'], ['/ajustes', 'nav.settings']
   ];
   const pregLinks: [string, MessageKey][] = [
     ['/', 'nav.home'], ['/contracciones', 'nav.contractions'], ['/movimientos', 'nav.movements'],
@@ -50,7 +50,7 @@
   ];
   const links = $derived(session.value?.baby.birth_at != null ? babyLinks : pregLinks);
   const ICONS: Record<string, IconName> = {
-    '/': 'home', '/hoy': 'list', '/recordatorios': 'bell', '/ajustes': 'gear',
+    '/': 'home', '/hoy': 'list', '/recordatorios': 'bell', '/salud': 'heart-pulse', '/ajustes': 'gear',
     '/contracciones': 'timer', '/movimientos': 'footprints', '/citas': 'calendar'
   };
 </script>
@@ -85,7 +85,7 @@
     </div>
   {/each}
   <div class="page">{@render children()}</div>
-  <div class="tabs"><TabBar label={t('nav.label')} items={links.map(([href, key]) => ({ href, label: t(key), icon: ICONS[href] }))} /></div>
+  <div class="tabs"><TabBar label={t('nav.label')} items={links.map(([href, key]) => ({ href, label: t(key), icon: ICONS[href], also: href === '/salud' ? ['/crecimiento', '/vacunas', '/tamizajes', '/citas'] : undefined }))} /></div>
 {/if}
 
 <style>

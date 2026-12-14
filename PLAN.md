@@ -95,7 +95,7 @@ server_seq    INTEGER            -- asignado por el servidor (solo en el servido
   - id, household_id, baby_id (nullable para eventos del embarazo/mamá), member_id,
     type, started_at, ended_at (nullable), data (JSON), note, + columnas de sync
 - `measurements`: id, baby_id, measured_at, weight_g, length_cm, head_cm, source (`home` | `doctor`), + sync
-- `vaccine_catalog`: id, household_id, name, dose_label, recommended_age_days, source (`cartilla_mx` | `custom`), + sync
+- `vaccine_catalog`: id, household_id, name, dose_label, recommended_age_days (nullable: vacuna sin edad fija), source (`cartilla_mx` | `custom`), + sync
 - `vaccine_doses`: id, baby_id, catalog_id, applied_at, lot, place, reaction_note, + sync
 - `appointments`: id, household_id, baby_id (nullable), kind (`prenatal` | `pediatra` | `otro`),
   scheduled_at, doctor, location, questions (JSON array), summary, + sync
@@ -172,7 +172,7 @@ Todas las respuestas son JSON. Errores: `{ "error": "<código>" }` con el status
 - `cols` = todas las columnas de la tabla **excepto** las de sync (`id`, `household_id`, `hlc`, `device_id`, `deleted`, `server_seq`), con los mismos nombres y tipos que en el cliente (JSON anidado como objeto, no string).
 - `household_id` **no viaja**: el servidor usa el del token. Para la tabla `households`, `id` debe ser igual al household del token.
 - `server_seq` solo aparece en pull y export.
-- Tablas permitidas: `households`, `members`, `babies`, `events`, `appointments`, `reminders` (se amplía por fase).
+- Tablas permitidas: `households`, `members`, `babies`, `events`, `appointments`, `reminders`, `measurements`, `vaccine_catalog`, `vaccine_doses`, `screenings` (se amplía por fase).
 
 **Almacenamiento en el servidor:** una tabla genérica `rows(table_name, id, household_id, hlc, device_id, deleted, server_seq UNIQUE, cols JSON)` con PK `(table_name, id)`. El servidor solo interpreta las columnas de sync; `cols` es opaco salvo validaciones de tamaño (≤ 64 KB) y, para `events`, que `cols.type` sea string no vacío y `cols.data` un objeto. Así el esquema del servidor no cambia en cada fase. `server_seq` es un contador global monotónico asignado dentro de la transacción de escritura.
 
@@ -207,6 +207,8 @@ Todas las respuestas son JSON. Errores: `{ "error": "<código>" }` con el status
 - Cursor `last_seq` en `meta`. Token en `meta` (local, nunca se exporta).
 
 **Export/import (JSON versionado):** `{ "format": "babylog-export", "version": 1, "exported_at": <ms>, "household_id": "...", "rows": WireRow[] }` con todas las filas, tombstones incluidos. Importar aplica cada fila con la misma regla LWW y agrega al outbox las que ganaron.
+
+**Logs (Fase 5):** el servidor escribe logs JSON en stderr (`slog`). Una línea por petición con `route` (el patrón, nunca la ruta cruda ni la query), `status`, `dur_ms` y `bytes`; sin IP, token ni datos de salud. API en info (5xx en error), archivos de la SPA en debug. Nivel con `BABYLOG_LOG_LEVEL` (`debug|info|warn|error`, default `info`). Cada recordatorio disparado registra `push: fired` con `kind`, `subs` y `failed`.
 
 **Respaldo del servidor:** `babylog backup <archivo>` ejecuta `VACUUM INTO`. La BD vive en `BABYLOG_DB` (default `./data/babylog.db`; en Docker `/data/babylog.db` con volumen).
 
@@ -260,6 +262,7 @@ Texto fijo y visible en Ajustes y en la primera apertura: "Esta app es una bitá
 | `feeding` | `{ after_min: int 15..1440 }` | una: `started_at` de la última toma no borrada + `after_min` |
 | `medication` | `{ name: string, every_min: int ≥ 15, start_at: ms, until: ms \| null }` | `start_at + k·every_min` (k ≥ 0) mientras ≤ `until` |
 | `appointment` | `{ before_min: int 0..10080 }` | `scheduled_at − before_min` de cada cita no borrada con `scheduled_at > now` |
+| `vaccine` (Fase 5) | `{ before_min: int 0..10080 }` | igual que `appointment`, sobre `due = birth_at + recommended_age_days·1 día` de cada entrada no borrada del catálogo con `recommended_age_days` y sin dosis no borrada para ese bebé, con `due > now` |
 
 - `latestDue(now)` = la instancia más reciente ≤ `now` (o ninguna). Un recordatorio dispara cuando `enabled`, no borrado, `latestDue(now) > last_fired` y `now − latestDue(now) ≤ 15 min`; luego `last_fired = latestDue(now)`. Así nunca se repite la misma instancia, y nada viejo suena al crear o reactivar un recordatorio ni tras una caída larga del servidor.
 - Misma lógica en TS y Go con vectores compartidos en `packages/schema/reminder-vectors.json`.
@@ -267,7 +270,7 @@ Texto fijo y visible en Ajustes y en la primera apertura: "Esta app es una bitá
 
 **Web Push (RFC 8030/8291/8292)** — implementado con la stdlib de Go (`crypto/ecdh`, `crypto/hkdf`, AES-GCM, ES256), sin dependencias.
 - Claves VAPID P-256 generadas al primer arranque y guardadas en la BD del servidor (entran en el respaldo). `BABYLOG_VAPID_SUBJECT` (default `https://github.com/AlanBar13/baby-log`).
-- Scheduler en el servidor: cada 30 s evalúa los recordatorios de los hogares con suscripciones y manda push a **todas** las suscripciones de dispositivos no revocados del hogar. Payload: `{"kind":"feeding"|"medication"|"appointment"|"test","id":"<reminder id>"}` — nunca datos médicos; el service worker pone el texto en español. Respuesta 404/410 del push service → se borra la suscripción. `TTL: 3600`, `Urgency: high`.
+- Scheduler en el servidor: cada 30 s evalúa los recordatorios de los hogares con suscripciones y manda push a **todas** las suscripciones de dispositivos no revocados del hogar. Payload: `{"kind":"feeding"|"medication"|"appointment"|"vaccine"|"test","id":"<reminder id>"}` — nunca datos médicos; el service worker pone el texto en español. Respuesta 404/410 del push service → se borra la suscripción. `TTL: 3600`, `Urgency: high`.
 
 | Método y ruta | Auth | Body → Respuesta |
 |---|---|---|

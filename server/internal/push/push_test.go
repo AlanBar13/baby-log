@@ -27,6 +27,7 @@ func TestLatestDueVectors(t *testing.T) {
 			Now          int64           `json:"now"`
 			LastFeeding  *int64          `json:"last_feeding"`
 			Appointments []int64         `json:"appointments"`
+			Vaccines     []int64         `json:"vaccines"`
 			Latest       *int64          `json:"latest"`
 		} `json:"cases"`
 	}
@@ -38,7 +39,7 @@ func TestLatestDueVectors(t *testing.T) {
 	}
 	for _, c := range v.Cases {
 		t.Run(c.Name, func(t *testing.T) {
-			got := latestDue(c.Kind, c.Rule, c.Now, c.LastFeeding, c.Appointments)
+			got := latestDue(c.Kind, c.Rule, c.Now, c.LastFeeding, c.Appointments, c.Vaccines)
 			if (got == nil) != (c.Latest == nil) || (got != nil && *got != *c.Latest) {
 				t.Fatalf("got %v want %v", got, c.Latest)
 			}
@@ -106,8 +107,9 @@ func TestLatestDueRejectsHugeValues(t *testing.T) {
 		{"medication", `{"every_min":480,"start_at":0,"until":576460752303423488}`, nil, nil},
 		{"feeding", `{"after_min":180}`, &big, nil},
 		{"appointment", `{"before_min":60}`, nil, []int64{big}},
+		{"vaccine", `{"before_min":60}`, nil, []int64{big}},
 	} {
-		if got := latestDue(c.kind, json.RawMessage(c.rule), 1_700_000_000_000, c.last, c.appts); got != nil {
+		if got := latestDue(c.kind, json.RawMessage(c.rule), 1_700_000_000_000, c.last, c.appts, c.appts); got != nil {
 			t.Errorf("%s %s: got %d", c.kind, c.rule, *got)
 		}
 	}

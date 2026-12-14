@@ -1,6 +1,6 @@
 import {
   Appointment, HLC_ZERO, TABLES, hlcNow, hlcReceive, parseEventData, uuidv7,
-  type Reminder, type ReminderRule, type Baby, type Event, type EventData, type EventType, type Household, type HlcState, type Member, type TableName
+  type Measurement, type Reminder, type ReminderRule, type Screening, type VaccineCatalog, type VaccineDose, type Baby, type Event, type EventData, type EventType, type Household, type HlcState, type Member, type TableName
 } from '@babylog/schema';
 import type { Db, Row, SqlValue, Stmt } from '../db/types';
 import { fromWire, toWire, type ExportFile, type WireRow } from '../sync/wire';
@@ -44,6 +44,25 @@ export interface Repo {
   updateAppointment(id: string, patch: Partial<Pick<Appointment, 'kind' | 'scheduled_at' | 'doctor' | 'location' | 'summary' | 'questions'>>): Promise<void>;
   deleteAppointment(id: string): Promise<void>;
   listAppointments(): Promise<Appointment[]>;
+  createMeasurement(input: { measured_at: number; weight_g?: number | null; length_cm?: number | null; head_cm?: number | null; source: Measurement['source'] }): Promise<Measurement>;
+  updateMeasurement(id: string, patch: Partial<Pick<Measurement, 'measured_at' | 'weight_g' | 'length_cm' | 'head_cm' | 'source'>>): Promise<void>;
+  deleteMeasurement(id: string): Promise<void>;
+  /** Oldest first. */
+  listMeasurements(): Promise<Measurement[]>;
+  createCatalogEntry(input: { name: string; dose_label: string; recommended_age_days: number | null; source?: VaccineCatalog['source'] }): Promise<VaccineCatalog>;
+  updateCatalogEntry(id: string, patch: Partial<Pick<VaccineCatalog, 'name' | 'dose_label' | 'recommended_age_days'>>): Promise<void>;
+  deleteCatalogEntry(id: string): Promise<void>;
+  listCatalog(): Promise<VaccineCatalog[]>;
+  /** Inserts `entries` as source 'cartilla_mx' only if the catalog is empty. Returns how many were inserted. */
+  seedVaccineCatalog(entries: { name: string; dose_label: string; recommended_age_days: number | null }[]): Promise<number>;
+  createDose(input: { catalog_id: string; applied_at: number; lot?: string | null; place?: string | null; reaction_note?: string | null }): Promise<VaccineDose>;
+  updateDose(id: string, patch: Partial<Pick<VaccineDose, 'applied_at' | 'lot' | 'place' | 'reaction_note'>>): Promise<void>;
+  deleteDose(id: string): Promise<void>;
+  listDoses(): Promise<VaccineDose[]>;
+  /** One row per kind per baby: updates the existing row or creates it. */
+  saveScreening(input: { kind: Screening['kind']; done_at: number | null; result: Screening['result']; note?: string | null }): Promise<void>;
+  deleteScreening(id: string): Promise<void>;
+  listScreenings(): Promise<Screening[]>;
   createReminder(input: ReminderRule & { enabled?: boolean }): Promise<Reminder>;
   updateReminder(id: string, patch: { rule?: Reminder['rule']; enabled?: boolean }): Promise<void>;
   deleteReminder(id: string): Promise<void>;
@@ -179,7 +198,11 @@ export async function createRepo(db: Db, opts: { now?: () => number } = {}): Pro
     babies: ['name','sex','birth_at','due_date','birth_weight_g','birth_length_cm','birth_head_cm','gestational_weeks','apgar_1','apgar_5','blood_type','notes'],
     events: ['started_at','ended_at','data','note'],
     appointments: ['kind','scheduled_at','doctor','location','summary','questions'],
-    reminders: ['rule', 'enabled']
+    reminders: ['rule', 'enabled'],
+    measurements: ['measured_at', 'weight_g', 'length_cm', 'head_cm', 'source'],
+    vaccine_catalog: ['name', 'dose_label', 'recommended_age_days'],
+    vaccine_doses: ['applied_at', 'lot', 'place', 'reaction_note'],
+    screenings: ['done_at', 'result', 'note']
   };
   const pick = (table: string, p: Fields): Fields =>
     Object.fromEntries(Object.entries(p).filter(([k]) => EDITABLE[table]!.includes(k)));
@@ -342,6 +365,67 @@ export async function createRepo(db: Db, opts: { now?: () => number } = {}): Pro
     updateAppointment: (rowId, patch) => change('appointments', rowId, patch),
     deleteAppointment: (rowId) => change('appointments', rowId, {}, true),
     listAppointments: () => select<Appointment>('appointments', '', [], 'ORDER BY scheduled_at ASC'),
+
+    createMeasurement: (i) =>
+      serial(async () => {
+        const row = {
+          id: uuidv7(now()), household_id: needIds().household_id, baby_id: needIds().baby_id, deleted: false,
+          measured_at: i.measured_at, weight_g: i.weight_g ?? null, length_cm: i.length_cm ?? null, head_cm: i.head_cm ?? null, source: i.source
+        };
+        return (await write([{ table: 'measurements', row }]))[0] as Measurement;
+      }),
+    updateMeasurement: (rowId, patch) => change('measurements', rowId, patch),
+    deleteMeasurement: (rowId) => change('measurements', rowId, {}, true),
+    listMeasurements: () => select<Measurement>('measurements', 'baby_id = ?', [needIds().baby_id], 'ORDER BY measured_at ASC'),
+
+    createCatalogEntry: (i) =>
+      serial(async () => {
+        const row = {
+          id: uuidv7(now()), household_id: needIds().household_id, deleted: false,
+          name: i.name, dose_label: i.dose_label, recommended_age_days: i.recommended_age_days, source: i.source ?? 'custom'
+        };
+        return (await write([{ table: 'vaccine_catalog', row }]))[0] as VaccineCatalog;
+      }),
+    updateCatalogEntry: (rowId, patch) => change('vaccine_catalog', rowId, patch),
+    deleteCatalogEntry: (rowId) => change('vaccine_catalog', rowId, {}, true),
+    listCatalog: () => select<VaccineCatalog>('vaccine_catalog', '', [], 'ORDER BY recommended_age_days IS NULL, recommended_age_days, name, id'),
+    seedVaccineCatalog: (entries) =>
+      serial(async () => {
+        if (!entries.length || (await select<VaccineCatalog>('vaccine_catalog', '', [], 'LIMIT 1')).length) return 0;
+        const household_id = needIds().household_id;
+        const rows = await write(
+          entries.map((e) => ({
+            table: 'vaccine_catalog' as const,
+            row: { id: uuidv7(now()), household_id, deleted: false, name: e.name, dose_label: e.dose_label, recommended_age_days: e.recommended_age_days, source: 'cartilla_mx' }
+          }))
+        );
+        return rows.length;
+      }),
+
+    createDose: (i) =>
+      serial(async () => {
+        const row = {
+          id: uuidv7(now()), household_id: needIds().household_id, baby_id: needIds().baby_id, deleted: false,
+          catalog_id: i.catalog_id, applied_at: i.applied_at, lot: i.lot ?? null, place: i.place ?? null, reaction_note: i.reaction_note ?? null
+        };
+        return (await write([{ table: 'vaccine_doses', row }]))[0] as VaccineDose;
+      }),
+    updateDose: (rowId, patch) => change('vaccine_doses', rowId, patch),
+    deleteDose: (rowId) => change('vaccine_doses', rowId, {}, true),
+    listDoses: () => select<VaccineDose>('vaccine_doses', 'baby_id = ?', [needIds().baby_id], 'ORDER BY applied_at ASC'),
+
+    saveScreening: (i) =>
+      serial(async () => {
+        const baby_id = needIds().baby_id;
+        const cur = (await select<Screening>('screenings', 'baby_id = ? AND kind = ?', [baby_id, i.kind], 'ORDER BY id LIMIT 1'))[0];
+        const row = {
+          ...(cur ?? { id: uuidv7(now()), household_id: needIds().household_id, baby_id, kind: i.kind, deleted: false }),
+          done_at: i.done_at, result: i.result, note: i.note ?? null
+        };
+        await write([{ table: 'screenings', row }]);
+      }),
+    deleteScreening: (rowId) => change('screenings', rowId, {}, true),
+    listScreenings: () => select<Screening>('screenings', 'baby_id = ?', [needIds().baby_id], 'ORDER BY kind'),
 
     createReminder: (i) =>
       serial(async () => {

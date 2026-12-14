@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./growth": "./src/growth.ts",
+    "./vaccines": "./src/vaccines.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",

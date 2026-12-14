@@ -13,6 +13,8 @@ services:
     #   BABYLOG_SETUP_TOKEN: "cambia-esto"
     #   # Contacto VAPID para Web Push (mailto: o https:).
     #   BABYLOG_VAPID_SUBJECT: "mailto:tu-correo@ejemplo.com"
+    #   # Logs en JSON por stderr (docker logs). debug | info | warn | error; default info.
+    #   BABYLOG_LOG_LEVEL: "info"
     restart: unless-stopped
 
 volumes:
