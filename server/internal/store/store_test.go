@@ -12,7 +12,7 @@ func TestVaccineDueTimes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	t.Cleanup(func() { _ = st.Close() })
 	seq := 0
 	put := func(table, id string, deleted int, cols string) {
 		seq++
